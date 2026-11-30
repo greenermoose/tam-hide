@@ -101,10 +101,8 @@ static bool auth_peer_allowed(struct seat_controller *c, uid_t peer_uid) {
 static int parse_vt_arg(const char *s, int *out_vt) {
 	if (!s || *s == '\0')
 		return -EINVAL;
-	char *end = NULL;
-	errno = 0;
-	long val = strtol(s, &end, 10);
-	if (errno != 0 || end == s || *end != '\0')
+	int64_t val = 0;
+	if (tam_parse_i64(s, strlen(s), 10, 0, &val) != 0)
 		return -EINVAL;
 	if (val < TAM_VT_MIN || val > TAM_VT_MAX)
 		return -ERANGE;
@@ -365,10 +363,8 @@ static int handle_register_session(struct seat_controller *c, const char *args,
 		return -EINVAL;
 	}
 
-	char *end = NULL;
-	errno = 0;
-	unsigned long uid_v = strtoul(uid_s, &end, 10);
-	if (errno != 0 || end == uid_s || *end != '\0' || uid_v > UINT_MAX) {
+	uint64_t uid_v = 0;
+	if (tam_parse_u64(uid_s, strlen(uid_s), 10, 0, &uid_v) != 0 || uid_v > UINT_MAX) {
 		snprintf(resp, resp_size, "ERR invalid_uid\n");
 		return -EINVAL;
 	}
@@ -656,10 +652,8 @@ static int handle_select(struct seat_controller *c, uid_t peer_uid,
 		return -EACCES;
 	}
 
-	char *end = NULL;
-	errno = 0;
-	long idx = strtol(idx_s, &end, 10);
-	if (errno != 0 || end == idx_s || *end != '\0' || idx < 0 ||
+	int64_t idx = 0;
+	if (tam_parse_i64(idx_s, strlen(idx_s), 10, 0, &idx) != 0 || idx < 0 ||
 		(size_t)idx >= c->pending_pick.count) {
 		snprintf(resp, resp_size, "ERR invalid_index\n");
 		return -EINVAL;

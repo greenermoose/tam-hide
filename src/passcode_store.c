@@ -156,10 +156,8 @@ int passcode_store_load(struct passcode_store *store, const char *path) {
 		const char *user_s = c1 + 1;
 		const char *hash_s = c2 + 1;
 
-		char *end = NULL;
-		errno = 0;
-		unsigned long uid_v = strtoul(uid_s, &end, 10);
-		if (errno != 0 || end == uid_s || *end != '\0' || uid_v > UINT_MAX) {
+		uint64_t uid_v = 0;
+		if (tam_parse_u64(uid_s, strlen(uid_s), 10, 0, &uid_v) != 0 || uid_v > UINT_MAX) {
 			rc = -EINVAL;
 			break;
 		}

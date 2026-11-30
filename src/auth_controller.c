@@ -2,6 +2,7 @@
 #include "auth_controller.h"
 
 #include <tam.h>
+#include <limits.h>
 
 #include <errno.h>
 #include <stdio.h>
@@ -11,6 +12,15 @@
 #include <sys/time.h>
 #include <sys/un.h>
 #include <unistd.h>
+
+/* The decimal digits at s as an int (tam_parse), or fallback. */
+static int leading_int(const char *s, int fallback)
+{
+	int64_t v = 0;
+	if (tam_parse_i64(s, strspn(s, "0123456789"), 10, 0, &v) != 0 || v > INT_MAX)
+		return fallback;
+	return (int)v;
+}
 
 static int ipc_roundtrip(const char *socket_path, const char *req,
 						 size_t req_len, char *resp, size_t resp_size) {
@@ -83,7 +93,7 @@ static enum auth_outcome outcome_for_ok_resp(const struct auth_controller_ctx *c
 	if (ctx && ctx->session_vt > 0) {
 		const char *p = strstr(resp, " vt=");
 		if (p) {
-			int target_vt = atoi(p + 4);
+			int target_vt = leading_int(p + 4, 0);
 			if (target_vt > 0 && target_vt != ctx->session_vt)
 				return AUTH_HANDOFF;
 		}
@@ -121,7 +131,7 @@ void auth_controller_verify(const char *password, size_t len, void *vctx,
 		out->outcome = outcome_for_ok_resp(ctx, resp);
 	} else if (strncmp(resp, "ERR lockout sec=", 16) == 0) {
 		out->outcome = AUTH_LOCKOUT;
-		out->lockout_sec = atoi(resp + 16);
+		out->lockout_sec = leading_int(resp + 16, 0);
 		if (out->lockout_sec < 1)
 			out->lockout_sec = 1;
 	} else if (strncmp(resp, "ERR denied", 10) == 0) {

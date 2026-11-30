@@ -60,7 +60,13 @@ int main(int argc, char **argv) {
 
 	for (int i = 1; i < argc; i++) {
 		if (strcmp(argv[i], "--lock-vt") == 0 && i + 1 < argc) {
-			lock_vt = atoi(argv[++i]);
+			int64_t vt = 0;
+			const char *a = argv[++i];
+			if (tam_parse_i64(a, strlen(a), 10, 0, &vt) != 0 || vt < 1 || vt > 63) {
+				fprintf(stderr, "tam-hided: invalid --lock-vt\n");
+				return 2;
+			}
+			lock_vt = (int)vt;
 		} else if (strcmp(argv[i], "--socket") == 0 && i + 1 < argc) {
 			socket_path = argv[++i];
 		} else if (strcmp(argv[i], "--auth-socket") == 0 && i + 1 < argc) {
@@ -68,10 +74,9 @@ int main(int argc, char **argv) {
 		} else if (strcmp(argv[i], "--auth-group") == 0 && i + 1 < argc) {
 			auth_group = argv[++i];
 		} else if (strcmp(argv[i], "--auth-mode") == 0 && i + 1 < argc) {
-			char *end = NULL;
-			errno = 0;
-			unsigned long m = strtoul(argv[++i], &end, 8);
-			if (errno != 0 || !end || *end != '\0' || m > 0777) {
+			uint64_t m = 0;
+			const char *a = argv[++i];
+			if (tam_parse_u64(a, strlen(a), 8, 0, &m) != 0 || m > 0777) {
 				fprintf(stderr, "tam-hided: invalid --auth-mode\n");
 				return 2;
 			}

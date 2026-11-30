@@ -15,6 +15,7 @@
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <tam_parse.h>
 
 #ifndef TAM_HIDE_VERSION
 #define TAM_HIDE_VERSION "0.3.0"
@@ -70,10 +71,8 @@ static bool auth_socket_available(const char *path) {
 static bool parse_int_range(const char *s, int min_v, int max_v, int *out) {
 	if (!s || s[0] == '\0')
 		return false;
-	char *end = NULL;
-	errno = 0;
-	long v = strtol(s, &end, 10);
-	if (errno != 0 || end == s || *end != '\0' || v < min_v || v > max_v)
+	int64_t v = 0;
+	if (!s || tam_parse_i64(s, strlen(s), 10, 0, &v) != 0 || v < min_v || v > max_v)
 		return false;
 	*out = (int)v;
 	return true;

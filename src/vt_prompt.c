@@ -2,6 +2,7 @@
 #include "vt_prompt.h"
 
 #include <tam.h>
+#include <limits.h>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -9,6 +10,15 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+
+/* The decimal digits at s as an int (tam_parse), or fallback. */
+static int leading_int(const char *s, int fallback)
+{
+	int64_t v = 0;
+	if (tam_parse_i64(s, strspn(s, "0123456789"), 10, 0, &v) != 0 || v > INT_MAX)
+		return fallback;
+	return (int)v;
+}
 
 #ifndef TAM_HIDE_VERSION
 #define TAM_HIDE_VERSION "0.3.0"
@@ -256,7 +266,7 @@ static void submit_passcode(struct vt_prompt *p, struct seat_controller *c) {
 		if (!parse_pick_response(p, resp))
 			snprintf(p->status, sizeof(p->status), "Authentication failed");
 	} else if (strncmp(resp, "ERR lockout sec=", 16) == 0) {
-		int sec = atoi(resp + 16);
+		int sec = leading_int(resp + 16, 0);
 		if (sec < 1)
 			sec = 1;
 		snprintf(p->status, sizeof(p->status), "Locked out (%ds)", sec);

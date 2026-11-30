@@ -4,7 +4,7 @@
 controller (`tam-hide`, `tam-hided`, `tam-hidectl`), written in C17 on
 top of `libtam`.
 
-- **Current version:** `0.3.2` (branch `dev`)
+- **Current version:** `0.3.3` (branch `dev`)
 - **Progress:** Phase P1 complete (`0.0.0`–`0.2.2` VM-verified); Phase P2a (`0.3.0`) workstation readiness and Phase P2b (`0.3.1` disposable KVM `tam-pane` DRM/KMS verification) done on `dev`; Phase P2c (`0.3.2` Fred-authorized live workstation rollout) next
 - **Versioning:** Semantic versioning; minor marks a locking capability
   tier, patch fixes defects or hardens protocols and IPC.

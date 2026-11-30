@@ -12,6 +12,7 @@
 #include <sys/un.h>
 #include <termios.h>
 #include <unistd.h>
+#include <tam_parse.h>
 
 static void usage(const char *prog) {
 	fprintf(stderr,
@@ -114,20 +115,18 @@ static int cmd_passcode_set(const char *store_path, int argc, char **argv) {
 	int i = 0;
 	while (i < argc) {
 		if (strcmp(argv[i], "--argon2-m") == 0 && i + 1 < argc) {
-			char *end = NULL;
-			errno = 0;
-			unsigned long v = strtoul(argv[++i], &end, 10);
-			if (errno != 0 || !end || *end != '\0' || v > UINT32_MAX) {
+			uint64_t v = 0;
+			const char *a = argv[++i];
+			if (tam_parse_u64(a, strlen(a), 10, 0, &v) != 0 || v > UINT32_MAX) {
 				fprintf(stderr, "tam-hidectl: invalid --argon2-m\n");
 				return 2;
 			}
 			params.m_cost = (uint32_t)v;
 			i++;
 		} else if (strcmp(argv[i], "--argon2-t") == 0 && i + 1 < argc) {
-			char *end = NULL;
-			errno = 0;
-			unsigned long v = strtoul(argv[++i], &end, 10);
-			if (errno != 0 || !end || *end != '\0' || v > UINT32_MAX) {
+			uint64_t v = 0;
+			const char *a = argv[++i];
+			if (tam_parse_u64(a, strlen(a), 10, 0, &v) != 0 || v > UINT32_MAX) {
 				fprintf(stderr, "tam-hidectl: invalid --argon2-t\n");
 				return 2;
 			}
@@ -152,10 +151,8 @@ static int cmd_passcode_set(const char *store_path, int argc, char **argv) {
 	}
 
 	const char *user = argv[i];
-	char *end = NULL;
-	errno = 0;
-	unsigned long uid_v = strtoul(argv[i + 1], &end, 10);
-	if (errno != 0 || !end || *end != '\0' || uid_v > UINT_MAX ||
+	uint64_t uid_v = 0;
+	if (tam_parse_u64(argv[i + 1], strlen(argv[i + 1]), 10, 0, &uid_v) != 0 || uid_v > UINT_MAX ||
 		!passcode_username_valid(user)) {
 		fprintf(stderr, "tam-hidectl: invalid user or uid\n");
 		return 2;

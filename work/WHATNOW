@@ -7,6 +7,11 @@ Updated: 2026-11-30, with the libtam 0.20.7 upgrade (libtam work/W36)
 
 STATE
 
+  0.3.3 on dev: numbers on the control and auth sockets, in the passcode store,
+  blanking timeouts and command-line options are parsed with libtam's
+  strict tam_parse (libtam P04). tam-hided --lock-vt now refuses a value
+  that is not a VT number 1-63 (atoi read 'x' as 0).
+
   0.3.2 on dev: built and tested against libtam 0.20.7, which is
   now the floor (libtam work/W36).
 

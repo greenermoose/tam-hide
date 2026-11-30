@@ -3,6 +3,8 @@
 
 #include <errno.h>
 #include <stdlib.h>
+#include <string.h>
+#include <tam_parse.h>
 
 void power_policy_init(struct power_policy *p, uint32_t timeout_ms) {
 	if (!p)
@@ -19,10 +21,8 @@ bool power_policy_parse_seconds(const char *arg, uint32_t *out_ms) {
 	if (arg[0] < '0' || arg[0] > '9')
 		return false;
 
-	errno = 0;
-	char *end = NULL;
-	unsigned long long secs = strtoull(arg, &end, 10);
-	if (errno != 0 || !end || *end != '\0')
+	uint64_t secs = 0;
+	if (tam_parse_u64(arg, strlen(arg), 10, 0, &secs) != 0)
 		return false;
 	if (secs > TAM_HIDE_MAX_BLANK_SEC)
 		return false;
