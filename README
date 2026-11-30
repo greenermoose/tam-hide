@@ -35,7 +35,7 @@ WHERE THINGS ARE
 
   src/        Wayland locker (tam-hide), VT seat controller (tam-hided), CLI (tam-hidectl)
   tests/      unit tests and headless tam-pane integration test
-  sandbox/    nested tam-pane demo for manual verification
+  playpen/    nested tam-pane demo for manual verification
   arch/       security and compositor design
   plans/      implementation phases
   work/       current handoff and session records

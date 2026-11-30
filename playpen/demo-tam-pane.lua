@@ -1,5 +1,5 @@
 -- Nested demo configuration for tam-hide 0.1.1 under tam-pane.
--- Run with: sandbox/demo-tam-pane, which prepends GUIDE and TAM_HIDE.
+-- Run with: playpen/demo-tam-pane, which prepends GUIDE and TAM_HIDE.
 
 tp.config{ gaps = 8 }
 

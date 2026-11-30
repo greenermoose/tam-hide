@@ -29,7 +29,7 @@ GUIDE="$TMPDIR_DEMO/guide"
 {
 	printf 'local GUIDE = "%s"\n' "$GUIDE"
 	printf 'local TAM_HIDE = "%s"\n' "$LOCKER"
-	cat "$ROOT/sandbox/demo-tam-pane.lua"
+	cat "$ROOT/playpen/demo-tam-pane.lua"
 } >"$CFG"
 
 cat >"$GUIDE" <<'GUIDE'
