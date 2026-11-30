@@ -3,9 +3,12 @@ WHATNOW
 What tam-hide is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-11-27, with W13
+Updated: 2026-11-30, with the libtam 0.20.7 upgrade (libtam work/W36)
 
 STATE
+
+  0.3.2 on dev: built and tested against libtam 0.20.7, which is
+  now the floor (libtam work/W36).
 
   Version 0.3.1 on dev (W13). Phase P2b (disposable KVM/QEMU `tam-pane`
   DRM/KMS verification) is complete with zero live host changes

@@ -26,9 +26,9 @@ endif
 # libtam (sockets, atomic writes, clock), linked statically. 0.14.0 or later:
 # its socket line reader wipes request bytes, which may be passcodes.
 export PKG_CONFIG_PATH := $(HOME)/.local/lib/pkgconfig$(if $(PKG_CONFIG_PATH),:$(PKG_CONFIG_PATH))
-LIBTAM_OK := $(shell $(PKG_CONFIG) --atleast-version=0.14.0 libtam 2>/dev/null && echo yes)
+LIBTAM_OK := $(shell $(PKG_CONFIG) --atleast-version=0.20.7 libtam 2>/dev/null && echo yes)
 ifeq ($(LIBTAM_OK),)
-$(error tam-hide needs libtam 0.14.0 or later; install it or add its pkg-config directory to PKG_CONFIG_PATH)
+$(error tam-hide needs libtam 0.20.7 or later; install it or add its pkg-config directory to PKG_CONFIG_PATH)
 endif
 LIBTAM_CFLAGS := $(shell $(PKG_CONFIG) --cflags libtam)
 LIBTAM_LIBS := $(shell $(PKG_CONFIG) --libs libtam)
