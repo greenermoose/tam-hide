@@ -9,7 +9,7 @@ CFLAGS ?= -std=c17 -D_GNU_SOURCE -Wall -Wextra -Werror -O2 -g
 CFLAGS += -DTAM_HIDE_VERSION=\"$(VERSION)\"
 LDFLAGS ?=
 
-WL_PKGS := wayland-client xkbcommon cairo pangocairo
+WL_PKGS := wayland-client cairo pangocairo
 WL_CFLAGS := $(shell $(PKG_CONFIG) --cflags $(WL_PKGS))
 WL_LIBS := $(shell $(PKG_CONFIG) --libs $(WL_PKGS)) -lm
 ARGON2_CFLAGS := $(shell $(PKG_CONFIG) --cflags libargon2)
@@ -33,6 +33,7 @@ endif
 LIBTAM_CFLAGS := $(shell $(PKG_CONFIG) --cflags libtam)
 LIBTAM_LIBS := $(shell $(PKG_CONFIG) --libs libtam)
 LIBTAM_ARCHIVE := $(wildcard $(shell $(PKG_CONFIG) --variable=libdir libtam)/libtam.a)
+LIBTAM_KEYMAP_ARCHIVE := $(wildcard $(shell $(PKG_CONFIG) --variable=libdir libtam)/libtam-keymap.a)
 CFLAGS += $(LIBTAM_CFLAGS)
 LDFLAGS += $(LIBTAM_LIBS)
 
@@ -80,9 +81,9 @@ $(OUTPUT_POWER_H): $(OUTPUT_POWER_XML) | $(PROTO_DIR)
 $(OUTPUT_POWER_C): $(OUTPUT_POWER_XML) | $(PROTO_DIR)
 	$(WAYLAND_SCANNER) private-code $< $@
 
-$(BUILD)/tam-hide: $(LIBTAM_ARCHIVE) src/tam-hide.c src/auth_pam.c $(LOCK_CORE_SRCS) $(LOCK_CORE_HDRS) | $(BUILD)
+$(BUILD)/tam-hide: $(LIBTAM_ARCHIVE) $(LIBTAM_KEYMAP_ARCHIVE) src/tam-hide.c src/auth_pam.c $(LOCK_CORE_SRCS) $(LOCK_CORE_HDRS) | $(BUILD)
 	$(CC) $(CFLAGS) -Isrc -I$(PROTO_DIR) $(WL_CFLAGS) -o $@ \
-		src/tam-hide.c src/auth_pam.c $(LOCK_CORE_SRCS) $(LDFLAGS) $(WL_LIBS) $(PAM_LIBS)
+		src/tam-hide.c src/auth_pam.c $(LOCK_CORE_SRCS) $(LDFLAGS) $(LIBTAM_KEYMAP_ARCHIVE) $(WL_LIBS) $(PAM_LIBS)
 
 $(BUILD)/tam-hided: $(LIBTAM_ARCHIVE) src/tam-hided.c src/controller.c src/vt.c src/passcode_store.c src/session_sync.c src/vt_prompt.c src/controller.h src/vt.h src/passcode_store.h src/session_sync.h src/vt_prompt.h | $(BUILD)
 	$(CC) $(CFLAGS) -Isrc $(ARGON2_CFLAGS) $(SYSTEMD_CFLAGS) -o $@ \
@@ -115,7 +116,7 @@ $(BUILD)/test_vt_prompt: tests/test_vt_prompt.c src/vt_prompt.c src/controller.c
 
 $(BUILD)/test_wayland_lock: tests/test_wayland_lock.c $(LOCK_CORE_SRCS) $(LOCK_CORE_HDRS) | $(BUILD)
 	$(CC) $(CFLAGS) -Isrc -I$(PROTO_DIR) $(WL_CFLAGS) -o $@ \
-		tests/test_wayland_lock.c $(LOCK_CORE_SRCS) $(LDFLAGS) $(WL_LIBS)
+		tests/test_wayland_lock.c $(LOCK_CORE_SRCS) $(LDFLAGS) $(LIBTAM_KEYMAP_ARCHIVE) $(WL_LIBS)
 
 test: $(BUILD)/test_passcode_store $(BUILD)/test_controller $(BUILD)/test_vt_prompt $(BUILD)/test_lock_state $(BUILD)/test_power_policy $(BUILD)/test_auth $(BUILD)/test_wayland_lock
 	./$(BUILD)/test_passcode_store

@@ -15,8 +15,8 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <tam_keymap.h>
 #include <wayland-client.h>
-#include <xkbcommon/xkbcommon.h>
 
 struct wl_lock_ctx;
 
@@ -51,9 +51,9 @@ struct wl_lock_ctx {
 	struct ext_idle_notification_v1 *idle_notif;
 	struct zwlr_output_power_manager_v1 *output_power_mgr;
 
-	struct xkb_context *xkb_ctx;
-	struct xkb_keymap *xkb_keymap;
-	struct xkb_state *xkb_state;
+	struct tam_keymap keymap;
+	struct tam_keymap_state keymap_state;
+	bool keymap_ready;
 
 	struct wl_lock_output *outputs;
 	struct lock_state state;
@@ -332,6 +332,34 @@ static void submit_password(struct wl_lock_ctx *ctx, int64_t now_ms) {
 	render_all_outputs(ctx);
 }
 
+/* tam-pane exports its compiled keymap as XKB text whose group lines
+ * name the built-in layouts, e.g. name[group1]="us";. Recover the layout
+ * list from those lines so libtam-keymap can compile the same keymap. */
+static void keymap_layouts_from_xkb(const char *text, char *out,
+									size_t out_sz) {
+	out[0] = '\0';
+	for (uint32_t g = 1; g <= TAM_KEYMAP_MAX_GROUPS; g++) {
+		char needle[32];
+		snprintf(needle, sizeof(needle), "name[group%u]=\"", g);
+		const char *p = strstr(text, needle);
+		if (!p)
+			break;
+		p += strlen(needle);
+		const char *end = strchr(p, '"');
+		if (!end || end == p)
+			break;
+		size_t used = strlen(out);
+		if (used > 0 && used + 1 < out_sz)
+			strncat(out, ",", out_sz - used - 1);
+		used = strlen(out);
+		size_t n = (size_t)(end - p);
+		if (n > out_sz - used - 1)
+			n = out_sz - used - 1;
+		memcpy(out + used, p, n);
+		out[used + n] = '\0';
+	}
+}
+
 static void kb_keymap(void *data, struct wl_keyboard *kb, uint32_t format,
 					  int32_t fd, uint32_t size) {
 	(void)kb;
@@ -346,25 +374,42 @@ static void kb_keymap(void *data, struct wl_keyboard *kb, uint32_t format,
 	if (map == MAP_FAILED)
 		return;
 
-	struct xkb_keymap *km = xkb_keymap_new_from_string(
-		ctx->xkb_ctx, map, XKB_KEYMAP_FORMAT_TEXT_V1,
-		XKB_KEYMAP_COMPILE_NO_FLAGS);
-	munmap(map, size);
-	if (!km)
-		return;
-
-	struct xkb_state *st = xkb_state_new(km);
-	if (!st) {
-		xkb_keymap_unref(km);
+	char layouts[128];
+	char *text = malloc((size_t)size + 1);
+	if (!text) {
+		munmap(map, size);
 		return;
 	}
+	memcpy(text, map, size);
+	text[size] = '\0';
+	keymap_layouts_from_xkb(text, layouts, sizeof(layouts));
+	free(text);
+	munmap(map, size);
 
-	if (ctx->xkb_state)
-		xkb_state_unref(ctx->xkb_state);
-	if (ctx->xkb_keymap)
-		xkb_keymap_unref(ctx->xkb_keymap);
-	ctx->xkb_keymap = km;
-	ctx->xkb_state = st;
+	struct tam_keymap fresh;
+	struct tam_keymap_error err;
+	struct tam_keymap_spec spec = {.layouts = layouts[0] ? layouts : NULL};
+	if (tam_keymap_compile(&fresh, &spec, &err) != TAM_KEYMAP_OK) {
+		if (!layouts[0])
+			return;
+		spec.layouts = NULL; /* fall back to the built-in default layout */
+		if (tam_keymap_compile(&fresh, &spec, &err) != TAM_KEYMAP_OK)
+			return;
+	}
+
+	struct tam_keymap_state old_state = ctx->keymap_state;
+	bool was_ready = ctx->keymap_ready;
+	ctx->keymap = fresh;
+	tam_keymap_state_init(&ctx->keymap_state);
+	if (was_ready) {
+		uint32_t group = old_state.group < fresh.group_count
+							 ? old_state.group
+							 : 0;
+		tam_keymap_state_set_mask(&ctx->keymap_state, &ctx->keymap,
+								  old_state.depressed, old_state.latched,
+								  old_state.locked, group);
+	}
+	ctx->keymap_ready = true;
 }
 
 static void kb_enter(void *d, struct wl_keyboard *k, uint32_t s,
@@ -380,7 +425,7 @@ static void kb_key(void *data, struct wl_keyboard *kb, uint32_t serial,
 				   uint32_t time, uint32_t key, uint32_t state) {
 	(void)kb; (void)serial; (void)time;
 	struct wl_lock_ctx *ctx = data;
-	if (state != WL_KEYBOARD_KEY_STATE_PRESSED || !ctx->xkb_state)
+	if (state != WL_KEYBOARD_KEY_STATE_PRESSED || !ctx->keymap_ready)
 		return;
 
 	if (power_policy_on_activity(&ctx->power_policy)) {
@@ -390,11 +435,13 @@ static void kb_key(void *data, struct wl_keyboard *kb, uint32_t serial,
 	}
 
 	int64_t now_ms = lock_monotonic_ms();
-	uint32_t keycode = key + 8;
-	xkb_keysym_t sym = xkb_state_key_get_one_sym(ctx->xkb_state, keycode);
+	/* Wayland keys carry evdev codes; libtam-keymap takes them directly. */
+	tam_keymap_state_key(&ctx->keymap_state, &ctx->keymap, key, true);
+	tam_keysym_t sym =
+		tam_keymap_state_key_sym(&ctx->keymap_state, &ctx->keymap, key);
 
 	if (ctx->state.ui_state == LOCK_UI_PICKER) {
-		if (sym == XKB_KEY_Escape) {
+		if (sym == TAM_KEYSYM_Escape) {
 			if (ctx->cfg.cancel_fn)
 				ctx->cfg.cancel_fn(ctx->cfg.verify_ctx);
 			if (lock_state_picker_cancel(&ctx->state))
@@ -402,23 +449,23 @@ static void kb_key(void *data, struct wl_keyboard *kb, uint32_t serial,
 			emit_event(ctx, "PICK_CANCELLED\n");
 			return;
 		}
-		if (sym == XKB_KEY_Up || sym == XKB_KEY_k) {
+		if (sym == TAM_KEYSYM_Up || sym == 'k') {
 			if (lock_state_picker_move(&ctx->state, -1))
 				render_all_outputs(ctx);
 			return;
 		}
-		if (sym == XKB_KEY_Down || sym == XKB_KEY_j) {
+		if (sym == TAM_KEYSYM_Down || sym == 'j') {
 			if (lock_state_picker_move(&ctx->state, 1))
 				render_all_outputs(ctx);
 			return;
 		}
-		if (sym >= XKB_KEY_1 && sym <= XKB_KEY_9) {
+		if (sym >= '1' && sym <= '9') {
 			if (lock_state_picker_select_digit(&ctx->state,
-											   (int)(sym - XKB_KEY_0)))
+											   (int)(sym - '0')))
 				render_all_outputs(ctx);
 			return;
 		}
-		if (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter) {
+		if (sym == TAM_KEYSYM_Return || sym == TAM_KEYSYM_KP_Enter) {
 			const struct lock_pick_item *cur =
 				lock_state_picker_current(&ctx->state);
 			if (cur && ctx->cfg.select_fn) {
@@ -444,26 +491,24 @@ static void kb_key(void *data, struct wl_keyboard *kb, uint32_t serial,
 		return;
 	}
 
-	bool ctrl = xkb_state_mod_name_is_active(
-		ctx->xkb_state, XKB_MOD_NAME_CTRL, XKB_STATE_MODS_EFFECTIVE) > 0;
-	bool alt = xkb_state_mod_name_is_active(
-		ctx->xkb_state, XKB_MOD_NAME_ALT, XKB_STATE_MODS_EFFECTIVE) > 0;
-	bool logo = xkb_state_mod_name_is_active(
-		ctx->xkb_state, XKB_MOD_NAME_LOGO, XKB_STATE_MODS_EFFECTIVE) > 0;
+	uint32_t mods = tam_keymap_state_effective_mods(&ctx->keymap_state);
+	bool ctrl = (mods & TAM_KEYMAP_MOD_CTRL) != 0;
+	bool alt = (mods & TAM_KEYMAP_MOD_MOD1) != 0;
+	bool logo = (mods & TAM_KEYMAP_MOD_MOD4) != 0;
 
-	if (sym == XKB_KEY_Escape || (ctrl && (sym == XKB_KEY_u || sym == XKB_KEY_U))) {
+	if (sym == TAM_KEYSYM_Escape || (ctrl && (sym == 'u' || sym == 'U'))) {
 		if (lock_state_clear(&ctx->state, now_ms))
 			render_all_outputs(ctx);
 		return;
 	}
 
-	if (sym == XKB_KEY_BackSpace) {
+	if (sym == TAM_KEYSYM_BackSpace) {
 		if (lock_state_backspace(&ctx->state, now_ms))
 			render_all_outputs(ctx);
 		return;
 	}
 
-	if (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter) {
+	if (sym == TAM_KEYSYM_Return || sym == TAM_KEYSYM_KP_Enter) {
 		submit_password(ctx, now_ms);
 		return;
 	}
@@ -471,13 +516,28 @@ static void kb_key(void *data, struct wl_keyboard *kb, uint32_t serial,
 	if (ctrl || alt || logo)
 		return;
 
-	char utf8[32];
-	int n = xkb_state_key_get_utf8(ctx->xkb_state, keycode, utf8, sizeof(utf8));
-	if (n > 0) {
-		if (lock_state_append_utf8(&ctx->state, utf8, (size_t)n, now_ms))
-			render_all_outputs(ctx);
-		explicit_bzero(utf8, sizeof(utf8));
+	uint32_t cp = tam_keysym_to_utf32(sym);
+	if (cp < 0x20 || cp == 0x7f || cp > 0x10ffff)
+		return;
+	char utf8[4];
+	int n = 0;
+	if (cp < 0x80) {
+		utf8[n++] = (char)cp;
+	} else if (cp < 0x800) {
+		utf8[n++] = (char)(0xc0 | (cp >> 6));
+		utf8[n++] = (char)(0x80 | (cp & 0x3f));
+	} else if (cp < 0x10000) {
+		utf8[n++] = (char)(0xe0 | (cp >> 12));
+		utf8[n++] = (char)(0x80 | ((cp >> 6) & 0x3f));
+		utf8[n++] = (char)(0x80 | (cp & 0x3f));
+	} else {
+		utf8[n++] = (char)(0xf0 | (cp >> 18));
+		utf8[n++] = (char)(0x80 | ((cp >> 12) & 0x3f));
+		utf8[n++] = (char)(0x80 | ((cp >> 6) & 0x3f));
+		utf8[n++] = (char)(0x80 | (cp & 0x3f));
 	}
+	if (lock_state_append_utf8(&ctx->state, utf8, (size_t)n, now_ms))
+		render_all_outputs(ctx);
 }
 
 static void kb_modifiers(void *data, struct wl_keyboard *kb, uint32_t serial,
@@ -485,9 +545,9 @@ static void kb_modifiers(void *data, struct wl_keyboard *kb, uint32_t serial,
 						 uint32_t group) {
 	(void)kb; (void)serial;
 	struct wl_lock_ctx *ctx = data;
-	if (ctx->xkb_state) {
-		xkb_state_update_mask(ctx->xkb_state, depressed, latched, locked, 0, 0,
-							  group);
+	if (ctx->keymap_ready) {
+		tam_keymap_state_set_mask(&ctx->keymap_state, &ctx->keymap,
+								  depressed, latched, locked, group);
 	}
 }
 
@@ -711,12 +771,6 @@ static void cleanup_ctx(struct wl_lock_ctx *ctx) {
 		wl_compositor_destroy(ctx->compositor);
 	if (ctx->registry)
 		wl_registry_destroy(ctx->registry);
-	if (ctx->xkb_state)
-		xkb_state_unref(ctx->xkb_state);
-	if (ctx->xkb_keymap)
-		xkb_keymap_unref(ctx->xkb_keymap);
-	if (ctx->xkb_ctx)
-		xkb_context_unref(ctx->xkb_ctx);
 	if (ctx->display)
 		wl_display_disconnect(ctx->display);
 }
@@ -733,12 +787,7 @@ int wl_lock_run(const struct wl_lock_config *cfg) {
 	power_policy_init(&ctx.power_policy, cfg->blank_timeout_ms);
 	auth_job_init(&ctx.auth);
 
-	ctx.xkb_ctx = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
-	if (!ctx.xkb_ctx) {
-		fprintf(stderr, "tam-hide: xkb_context_new failed\n");
-		cleanup_ctx(&ctx);
-		return 1;
-	}
+	tam_keymap_state_init(&ctx.keymap_state);
 
 	ctx.display = wl_display_connect(NULL);
 	if (!ctx.display) {
