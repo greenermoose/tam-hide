@@ -36,9 +36,8 @@ LIBTAM_ARCHIVE := $(wildcard $(shell $(PKG_CONFIG) --variable=libdir libtam)/lib
 CFLAGS += $(LIBTAM_CFLAGS)
 LDFLAGS += $(LIBTAM_LIBS)
 
-WAYLAND_PROTOCOLS_DIR := $(shell $(PKG_CONFIG) --variable=pkgdatadir wayland-protocols)
-SESSION_LOCK_XML := $(WAYLAND_PROTOCOLS_DIR)/staging/ext-session-lock/ext-session-lock-v1.xml
-IDLE_NOTIFY_XML := $(WAYLAND_PROTOCOLS_DIR)/staging/ext-idle-notify/ext-idle-notify-v1.xml
+SESSION_LOCK_XML := protocols/ext-session-lock-v1.xml
+IDLE_NOTIFY_XML := protocols/ext-idle-notify-v1.xml
 OUTPUT_POWER_XML := protocols/wlr-output-power-management-unstable-v1.xml
 
 BUILD := build
