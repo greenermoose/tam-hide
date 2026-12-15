@@ -435,8 +435,10 @@ static void kb_key(void *data, struct wl_keyboard *kb, uint32_t serial,
 	}
 
 	int64_t now_ms = lock_monotonic_ms();
-	/* Wayland keys carry evdev codes; libtam-keymap takes them directly. */
-	tam_keymap_state_key(&ctx->keymap_state, &ctx->keymap, key, true);
+	/* Wayland keys carry evdev codes; libtam-keymap takes them directly.
+	 * Modifier state is owned by the compositor and delivered via kb_modifiers
+	 * (tam_keymap_state_set_mask); do not call tam_keymap_state_key() here or
+	 * pressed modifiers will stick in keymap_state.down[] across releases. */
 	tam_keysym_t sym =
 		tam_keymap_state_key_sym(&ctx->keymap_state, &ctx->keymap, key);
 
