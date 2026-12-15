@@ -1,6 +1,9 @@
 # P2: Workstation readiness and `tam-pane` DRM/KMS integration
 
-- **Status:** in progress (`0.3.1` Phase P2b disposable KVM `tam-pane` DRM/KMS verification done on `dev`; `0.3.2` Phase P2c live workstation rollout awaits Fred)
+- **Status:** in progress at `0.3.6`. P2a (`0.3.0`) and P2b (`0.3.1`, KVM
+  verification) are done. P2c, the live workstation rollout, awaits Fred and
+  belongs to Tamlinux 0.9. Versions `0.3.2`–`0.3.6` went to other fixes, so P2c
+  takes the next free patch number.
 - **Versions:** `0.3.0` to `0.3.x`
 
 ## Goal
@@ -50,7 +53,7 @@ installation.
      including `tam-pane`'s `wl_seat` VT-resume behavior, `tty7` unlock and
      picker handoff, `SIGHUP` passcode reload + corrupt-DB preservation,
      compositor exit T4b return to `tty7`, and `SIGKILL` resilience.
-3. **Phase P2c (`0.3.2`, awaits Fred): Live workstation rollout**
+3. **Phase P2c (number open, awaits Fred): Live workstation rollout**
    - Install and verify on a Fred-selected host with an explicit approval and
      recorded Snapper rollback point.
 
@@ -62,7 +65,7 @@ installation.
   `controller_reconcile_sessions`.
 - `0.3.1`: Disposable KVM `tam-pane` DRM/KMS verification matrix passes and is
   recorded under `upstream/`.
-- `0.3.2`: Live host verification accepted by Fred with rollback point recorded.
+- P2c: Live host verification accepted by Fred with rollback point recorded.
 
 ## Dependencies
 

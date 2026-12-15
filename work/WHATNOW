@@ -37,7 +37,7 @@ STATE
 
 NEXT
 
-  1. Phase P2c (`0.3.2`): Live workstation rollout once Fred selects a target
+  1. Phase P2c (next free `0.3.x`): Live workstation rollout once Fred selects a target
      host and authorizes installation with a recorded Snapper rollback point.
 
 WAITING FOR FRED
