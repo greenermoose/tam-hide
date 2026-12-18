@@ -1,3 +1,11 @@
+LUA ?= lua
+TIMING ?= 1
+export TIMING
+
+MAKE_TIMER  := $(if $(wildcard $(CURDIR)/tools/make-timer.lua),$(LUA) $(CURDIR)/tools/make-timer.lua,)
+RUN_SESSION  = $(if $(MAKE_TIMER),$(MAKE_TIMER) session,)
+RUN_STAGE    = $(if $(MAKE_TIMER),$(MAKE_TIMER) run,sh -c 'shift; exec "$$@"' _)
+
 CC ?= gcc
 PKG_CONFIG ?= pkg-config
 WAYLAND_SCANNER ?= wayland-scanner
@@ -56,9 +64,13 @@ PROTO_SRCS := $(SESSION_LOCK_C) $(IDLE_NOTIFY_C) $(OUTPUT_POWER_C)
 LOCK_CORE_SRCS := src/wl_lock.c src/render.c src/lock_state.c src/power_policy.c src/auth.c src/auth_controller.c $(PROTO_SRCS)
 LOCK_CORE_HDRS := src/wl_lock.h src/render.h src/lock_state.h src/power_policy.h src/auth.h src/auth_controller.h $(PROTO_HDRS)
 
-.PHONY: all test test-headless install install-seat clean
+.PHONY: all _all test _test test-headless _test-headless install _install install-seat _install-seat clean _clean
 
-all: $(BUILD)/tam-hide $(BUILD)/tam-hided $(BUILD)/tam-hidectl
+all:
+	+@$(RUN_SESSION) "tam-hide: all" $(MAKE) --no-print-directory _all
+
+_all:
+	+@$(RUN_STAGE) "Build tam-hide binaries" $(MAKE) --no-print-directory $(BUILD)/tam-hide $(BUILD)/tam-hided $(BUILD)/tam-hidectl
 
 $(BUILD) $(PROTO_DIR):
 	mkdir -p $@
@@ -118,23 +130,36 @@ $(BUILD)/test_wayland_lock: tests/test_wayland_lock.c $(LOCK_CORE_SRCS) $(LOCK_C
 	$(CC) $(CFLAGS) -Isrc -I$(PROTO_DIR) $(WL_CFLAGS) -o $@ \
 		tests/test_wayland_lock.c $(LOCK_CORE_SRCS) $(LDFLAGS) $(LIBTAM_KEYMAP_ARCHIVE) $(WL_LIBS)
 
-test: $(BUILD)/test_passcode_store $(BUILD)/test_controller $(BUILD)/test_vt_prompt $(BUILD)/test_lock_state $(BUILD)/test_power_policy $(BUILD)/test_auth $(BUILD)/test_wayland_lock
-	./$(BUILD)/test_passcode_store
-	./$(BUILD)/test_controller
-	./$(BUILD)/test_vt_prompt
-	./$(BUILD)/test_lock_state
-	./$(BUILD)/test_power_policy
-	./$(BUILD)/test_auth
+test:
+	+@$(RUN_SESSION) "tam-hide: test" $(MAKE) --no-print-directory _test
 
-test-headless: $(BUILD)/test_wayland_lock $(BUILD)/tam-hide
-	./tests/test_tam_pane_headless.sh
+_test:
+	+@$(RUN_STAGE) "Build unit tests" $(MAKE) --no-print-directory $(BUILD)/test_passcode_store $(BUILD)/test_controller $(BUILD)/test_vt_prompt $(BUILD)/test_lock_state $(BUILD)/test_power_policy $(BUILD)/test_auth $(BUILD)/test_wayland_lock
+	@$(RUN_STAGE) "Unit tests" sh -c './$(BUILD)/test_passcode_store && ./$(BUILD)/test_controller && ./$(BUILD)/test_vt_prompt && ./$(BUILD)/test_lock_state && ./$(BUILD)/test_power_policy && ./$(BUILD)/test_auth'
 
-install: $(BUILD)/tam-hide
-	install -Dm755 $(BUILD)/tam-hide $(DESTDIR)$(PREFIX)/bin/tam-hide
+test-headless:
+	+@$(RUN_SESSION) "tam-hide: test-headless" $(MAKE) --no-print-directory _test-headless
 
-install-seat: $(BUILD)/tam-hided $(BUILD)/tam-hidectl
-	install -Dm755 $(BUILD)/tam-hided $(DESTDIR)$(PREFIX)/bin/tam-hided
-	install -Dm755 $(BUILD)/tam-hidectl $(DESTDIR)$(PREFIX)/bin/tam-hidectl
+_test-headless:
+	+@$(RUN_STAGE) "Build headless test" $(MAKE) --no-print-directory $(BUILD)/test_wayland_lock $(BUILD)/tam-hide
+	@$(RUN_STAGE) "Headless tam-pane tests" ./tests/test_tam_pane_headless.sh
+
+install:
+	+@$(RUN_SESSION) "tam-hide: install" $(MAKE) --no-print-directory _install
+
+_install:
+	+@$(RUN_STAGE) "Build tam-hide" $(MAKE) --no-print-directory $(BUILD)/tam-hide
+	@$(RUN_STAGE) "Install tam-hide" install -Dm755 $(BUILD)/tam-hide $(DESTDIR)$(PREFIX)/bin/tam-hide
+
+install-seat:
+	+@$(RUN_SESSION) "tam-hide: install-seat" $(MAKE) --no-print-directory _install-seat
+
+_install-seat:
+	+@$(RUN_STAGE) "Build seat binaries" $(MAKE) --no-print-directory $(BUILD)/tam-hided $(BUILD)/tam-hidectl
+	@$(RUN_STAGE) "Install seat binaries" sh -c 'install -Dm755 $(BUILD)/tam-hided $(DESTDIR)$(PREFIX)/bin/tam-hided && install -Dm755 $(BUILD)/tam-hidectl $(DESTDIR)$(PREFIX)/bin/tam-hidectl'
 
 clean:
-	rm -rf $(BUILD)
+	+@$(RUN_SESSION) "tam-hide: clean" $(MAKE) --no-print-directory _clean
+
+_clean:
+	@$(RUN_STAGE) "Remove build output" rm -rf $(BUILD)

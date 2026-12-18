@@ -5,7 +5,7 @@ controller (`tam-hide`, `tam-hided`, `tam-hidectl`), written in C17 on
 top of `libtam`.
 
 - **Current version:** `0.3.6` (branch `dev`)
-- **Progress:** Phase P1 complete (`0.0.0`–`0.2.2` VM-verified); Phase P2a (`0.3.0`) workstation readiness and Phase P2b (`0.3.1` disposable KVM `tam-pane` DRM/KMS verification) done on `dev`; Phase P2c (Fred-authorized live workstation rollout) next, planned for Tamlinux 0.9
+- **Progress:** Phase PH01 complete (`0.0.0`–`0.2.2` VM-verified); Phase PH02a (`0.3.0`) workstation readiness and Phase PH02b (`0.3.1` disposable KVM `tam-pane` DRM/KMS verification) done on `dev`; Phase PH02c (Fred-authorized live workstation rollout) next, planned for Tamlinux 0.9
 - **Versioning:** Semantic versioning; minor marks a locking capability
   tier, patch fixes defects or hardens protocols and IPC.
 
@@ -13,12 +13,12 @@ top of `libtam`.
 
 | Phase | Versions | Goal | Plan | Status |
 | --- | --- | --- | --- | --- |
-| **P1** | 0.0.0–0.2.2 | Wayland `ext-session-lock-v1` locker, output blanking/wake, Argon2id whole-seat controller, and KVM VM verification | [P1-lock.md](plans/P1-lock.md) | Done (VM-verified) |
-| **P2** | 0.3.0–0.3.x | Workstation readiness (`sd-login` sync, `tty7` prompt, store reload, auto-discovery) and `tam-pane` DRM/KMS integration | [P2-workstation.md](plans/P2-workstation.md) | In progress (`0.3.6`; rollout awaits Fred) |
+| **PH01** | 0.0.0–0.2.2 | Wayland `ext-session-lock-v1` locker, output blanking/wake, Argon2id whole-seat controller, and KVM VM verification | [P01-lock.md](plans/P01-lock.md) | Done (VM-verified) |
+| **PH02** | 0.3.0–0.3.x | Workstation readiness (`sd-login` sync, `tty7` prompt, store reload, auto-discovery) and `tam-pane` DRM/KMS integration | [P02-workstation.md](plans/P02-workstation.md) | In progress (`0.3.6`; rollout awaits Fred) |
 
 ## Phases and milestones
 
-### Phase P1: Session and whole-seat lock (0.0.0–0.2.2) — [P1-lock.md](plans/P1-lock.md)
+### Phase PH01: Session and whole-seat lock (0.0.0–0.2.2) — [P01-lock.md](plans/P01-lock.md)
 
 | Version | Milestone | Status |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ top of `libtam`.
 | **0.2.1** | `libtam` sockets/passcode writes/clock, 2s per-request deadline fixing slow-client stalls, directory sync, `tam-hidectl` echo restore | Done (2026-11-26) |
 | **0.2.2** | Phase 2b: cross-VT handoff fixes (`AUTH_HANDOFF`, preserved `lock_confirmed`) and disposable KVM/QEMU VM end-to-end verification (VM1–VM8) | Done (2026-11-27) |
 
-### Phase P2: Workstation readiness and `tam-pane` DRM/KMS integration (0.3.0–0.3.x) — [P2-workstation.md](plans/P2-workstation.md)
+### Phase PH02: Workstation readiness and `tam-pane` DRM/KMS integration (0.3.0–0.3.x) — [P02-workstation.md](plans/P02-workstation.md)
 
 | Version | Milestone | Status |
 | --- | --- | --- |

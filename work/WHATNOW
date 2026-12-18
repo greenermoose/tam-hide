@@ -3,9 +3,15 @@ WHATNOW
 What tam-hide is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-11-30, with the libtam 0.20.7 upgrade (libtam work/W36)
+Updated: 2026-12-18, with W14
 
 STATE
+
+  Brought tam-hide up to the tam-idol 1.8.1 standard (W14): migrated
+  ROADMAP.md to PH01–PH02 headings and zero-padded plans/P01–P02 files,
+  updated plans/README-plans and README, added tools/make-timer.lua, and
+  wired Makefile targets to the Make script timing standard (TIMING ?= 1).
+  Program VERSION remains 0.3.6.
 
   0.3.3 on dev: numbers on the control and auth sockets, in the passcode store,
   blanking timeouts and command-line options are parsed with libtam's

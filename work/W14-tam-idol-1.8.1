@@ -1,0 +1,21 @@
+W14 - Bring tam-hide to tam-idol 1.8.1 standard
+
+Date: 2026-12-18
+Branch: dev
+Version: 0.3.6 (unchanged)
+
+Summary:
+- Migrated ROADMAP.md from 1.3.0 phase identifiers (P1..P2) to PH01..PH02
+  and zero-padded plans/P01..P02 links.
+- Renamed plans/P1-lock.md and plans/P2-workstation.md to P01-lock.md and
+  P02-workstation.md and updated active internal references.
+- Updated plans/README-plans preamble to match tam-idol 1.8.1 word-for-word
+  and fixed IN THIS REPOSITORY to list tam-hide's plans.
+- Copied tools/make-timer.lua from tam-idol 1.8.1 and wired Makefile
+  targets (all, test, test-headless, install, install-seat, clean) with
+  TIMING ?= 1, RUN_SESSION, and RUN_STAGE.
+- Updated README to "Follows the tam-idol 1.8.1 standard."
+
+Verification:
+- tam-idol/tools/idol-check tam-hide: passes ("follows the tam-idol 1.8.1 standard").
+- make, make TIMING=0 all, and make test pass.
