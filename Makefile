@@ -24,8 +24,9 @@ ARGON2_CFLAGS := $(shell $(PKG_CONFIG) --cflags libargon2)
 ARGON2_LIBS := $(shell $(PKG_CONFIG) --libs libargon2)
 PAM_LIBS := -lpam
 ifeq ($(USE_SYSTEMD),1)
-SYSTEMD_CFLAGS := -DTAM_HIDE_HAVE_SYSTEMD=1 $(shell $(PKG_CONFIG) --cflags libsystemd)
-SYSTEMD_LIBS := $(shell $(PKG_CONFIG) --libs libsystemd)
+SYSTEMD_PC := $(if $(shell $(PKG_CONFIG) --exists libsystemd 2>/dev/null && echo yes),libsystemd,libelogind)
+SYSTEMD_CFLAGS := -DTAM_HIDE_HAVE_SYSTEMD=1 $(shell $(PKG_CONFIG) --cflags $(SYSTEMD_PC))
+SYSTEMD_LIBS := $(shell $(PKG_CONFIG) --libs $(SYSTEMD_PC))
 else
 SYSTEMD_CFLAGS :=
 SYSTEMD_LIBS :=

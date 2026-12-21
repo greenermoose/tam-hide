@@ -69,7 +69,8 @@ struct wl_lock_ctx {
 static void emit_event(struct wl_lock_ctx *ctx, const char *line) {
 	if (!ctx || ctx->cfg.event_fd < 0 || !line)
 		return;
-	(void)write(ctx->cfg.event_fd, line, strlen(line));
+	ssize_t n = write(ctx->cfg.event_fd, line, strlen(line));
+	(void)n;
 }
 
 static void output_power_mode(void *data, struct zwlr_output_power_v1 *power,
@@ -649,7 +650,8 @@ static void lock_locked(void *data, struct ext_session_lock_v1 *lock) {
 		ctx->cfg.on_locked_fn(ctx->cfg.verify_ctx);
 	if (ctx->cfg.ready_fd >= 0) {
 		const char msg[] = "LOCKED\n";
-		(void)write(ctx->cfg.ready_fd, msg, sizeof(msg) - 1);
+		ssize_t n = write(ctx->cfg.ready_fd, msg, sizeof(msg) - 1);
+		(void)n;
 	}
 }
 
