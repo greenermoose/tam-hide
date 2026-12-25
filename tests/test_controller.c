@@ -3,6 +3,7 @@
 #include "controller.h"
 
 #include <assert.h>
+#include <poll.h>
 #include <time.h>
 #include <signal.h>
 #include <errno.h>
@@ -365,7 +366,7 @@ static void test_auth_socket_and_multi_account_picker(void) {
 }
 
 /* A client that trickles bytes cannot hold the daemon: the whole request
- * must arrive within 2 s (it used to be 2 s per byte). */
+ * must arrive within REQUEST_MS (it used to be that long per byte). */
 static void test_slow_client_is_dropped(void) {
 	struct mock_vt m = { .active_vt = 3, .locked = false };
 	struct vt_ops ops = make_mock_ops(&m);
@@ -384,24 +385,22 @@ static void test_slow_client_is_dropped(void) {
 		strncpy(addr.sun_path, sock, sizeof(addr.sun_path) - 1);
 		if (fd < 0 || connect(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0)
 			_exit(1);
-		/* One byte every 300 ms, never a newline. */
-		for (int i = 0; i < 20; i++) {
-			if (write(fd, "S", 1) != 1)
-				break;
-			struct timespec ts = { 0, 300 * 1000000L };
-			nanosleep(&ts, NULL);
+		/* A byte every fifth of the limit, never a newline, until the
+		 * daemon hangs up: exit 0. Giving up first is exit 2. */
+		signal(SIGPIPE, SIG_IGN);
+		for (int i = 0; i < 100; i++) {
+			struct pollfd hangup = { .fd = fd, .events = POLLRDHUP };
+			if (write(fd, "S", 1) != 1 ||
+				poll(&hangup, 1, REQUEST_MS / 5) > 0)
+				_exit(i >= 3 ? 0 : 1);
 		}
-		_exit(0);
+		_exit(2);
 	}
 
-	struct timespec t0, t1;
-	clock_gettime(CLOCK_MONOTONIC, &t0);
 	(void)controller_handle_one(&c);
-	clock_gettime(CLOCK_MONOTONIC, &t1);
-	double took = (double)(t1.tv_sec - t0.tv_sec) + (double)(t1.tv_nsec - t0.tv_nsec) / 1e9;
-	assert(took < 3.0);
-	kill(pid, SIGKILL);
-	(void)waitpid(pid, NULL, 0);
+	int status = 0;
+	assert(waitpid(pid, &status, 0) == pid);
+	assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
 	controller_cleanup(&c, false);
 }
 

@@ -30,6 +30,36 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+# until_true COMMAND...: look again every 10 ms until it succeeds. Give up as
+# soon as the compositor ends, or after 5 s.
+until_true() {
+	n=0
+	until "$@" 2>/dev/null; do
+		n=$((n + 1))
+		[ $n -lt 500 ] && kill -0 "$TP_PID" 2>/dev/null || return 1
+		sleep 0.01
+	done
+}
+
+# Show the compositor's log and stop.
+fail() {
+	echo "FAIL: $1" >&2
+	cat "$2" >&2
+	exit 1
+}
+
+powered_off() {
+	[ "$(grep -c '^POWER_OFF$' "$EVENTS")" -ge 2 ] && grep -q '^BLANKED$' "$EVENTS"
+}
+
+# Locked with no locker running, as tam-pane itself reports it.
+locked_alone() {
+	for sock in "$XDG_RUNTIME_DIR"/tam-pane/wayland-*.sock; do
+		XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" TAM_PANE_SOCKET="$sock" "$TAM_PANE" msg lock_state |
+			grep -q 'locked=1.*locker_running=0'
+	done
+}
+
 # --- Case 1: 2 outputs, lock, idle blanking (150ms) -> 2x POWER_OFF, fail-closed SIGTERM ---
 CFG="$TMPDIR_TEST/init.lua"
 READY="$TMPDIR_TEST/ready"
@@ -51,49 +81,19 @@ XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
 WLR_BACKENDS=headless \
 WLR_RENDERER=pixman \
 WLR_HEADLESS_OUTPUTS=2 \
+WAYLAND_DEBUG=client \
 "$TAM_PANE" -c "$CFG" >"$LOG" 2>&1 &
 TP_PID=$!
 
-# 1. Wait up to 5s for tam-hide to receive ext_session_lock_v1.locked.
-i=0
-while [ $i -lt 50 ]; do
-	if [ -s "$READY" ] && grep -q '^LOCKED$' "$READY"; then
-		break
-	fi
-	sleep 0.1
-	i=$((i + 1))
-done
+# 1. tam-hide receives ext_session_lock_v1.locked.
+until_true grep -q '^LOCKED$' "$READY" || fail "locker did not report LOCKED" "$LOG"
+grep -q "session locked" "$LOG" || fail "tam-pane did not log 'session locked'" "$LOG"
+# The locker asks for an idle notification (case 2 checks that it does not).
+grep -q 'idle_notifier_v1.*get_.*idle_notification' "$LOG" ||
+	fail "the locker's requests are not in the log" "$LOG"
 
-if ! grep -q '^LOCKED$' "$READY" 2>/dev/null; then
-	echo "FAIL: locker did not report LOCKED within 5s" >&2
-	cat "$LOG" >&2
-	exit 1
-fi
-
-if ! grep -q "session locked" "$LOG"; then
-	echo "FAIL: tam-pane did not log 'session locked'" >&2
-	cat "$LOG" >&2
-	exit 1
-fi
-
-# 2. Wait up to 3s for idle blanking + compositor POWER_OFF confirmation on both outputs.
-i=0
-while [ $i -lt 30 ]; do
-	off_count=$(grep -c '^POWER_OFF$' "$EVENTS" 2>/dev/null || true)
-	if grep -q '^BLANKED$' "$EVENTS" 2>/dev/null && [ "$off_count" -ge 2 ]; then
-		break
-	fi
-	sleep 0.1
-	i=$((i + 1))
-done
-
-off_count=$(grep -c '^POWER_OFF$' "$EVENTS" 2>/dev/null || true)
-if ! grep -q '^BLANKED$' "$EVENTS" 2>/dev/null || [ "$off_count" -lt 2 ]; then
-	echo "FAIL: expected BLANKED and 2x POWER_OFF, got events:" >&2
-	cat "$EVENTS" >&2 || true
-	cat "$LOG" >&2
-	exit 1
-fi
+# 2. Idle blanking, and POWER_OFF confirmed by the compositor on both outputs.
+until_true powered_off || fail "expected BLANKED and 2x POWER_OFF" "$EVENTS"
 
 # 3. Terminate the locker with SIGTERM while blanked and verify fail-closed behavior.
 LOCKER_PID=$(cat "$PIDFILE" 2>/dev/null || true)
@@ -104,21 +104,7 @@ if [ -z "$LOCKER_PID" ]; then
 fi
 
 kill -TERM "$LOCKER_PID"
-
-i=0
-while [ $i -lt 30 ]; do
-	if grep -q "session locker exited without unlocking; session stays locked" "$LOG"; then
-		break
-	fi
-	sleep 0.1
-	i=$((i + 1))
-done
-
-if ! grep -q "session locker exited without unlocking; session stays locked" "$LOG"; then
-	echo "FAIL: tam-pane did not confirm fail-closed lock after locker SIGTERM" >&2
-	cat "$LOG" >&2
-	exit 1
-fi
+until_true locked_alone || fail "the session did not stay locked after locker SIGTERM" "$LOG"
 
 kill "$TP_PID" 2>/dev/null || true
 wait "$TP_PID" 2>/dev/null || true
@@ -144,29 +130,16 @@ XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR2" \
 WLR_BACKENDS=headless \
 WLR_RENDERER=pixman \
 WLR_HEADLESS_OUTPUTS=2 \
+WAYLAND_DEBUG=client \
 "$TAM_PANE" -c "$CFG2" >"$LOG2" 2>&1 &
 TP_PID=$!
 
-i=0
-while [ $i -lt 50 ]; do
-	if [ -s "$READY2" ] && grep -q '^LOCKED$' "$READY2"; then
-		break
-	fi
-	sleep 0.1
-	i=$((i + 1))
-done
-
-if ! grep -q '^LOCKED$' "$READY2" 2>/dev/null; then
-	echo "FAIL: locker (--blank-after-ms 0) did not report LOCKED" >&2
-	cat "$LOG2" >&2
-	exit 1
-fi
-
-sleep 0.3
-if grep -qE '^(BLANKED|POWER_OFF)$' "$EVENTS2" 2>/dev/null; then
-	echo "FAIL: --blank-after-ms 0 unexpectedly blanked outputs:" >&2
-	cat "$EVENTS2" >&2
-	exit 1
+until_true grep -q '^LOCKED$' "$READY2" ||
+	fail "locker (--blank-after-ms 0) did not report LOCKED" "$LOG2"
+# The request for idle notifications goes out before LOCKED is written, so
+# its absence now is final.
+if grep -q 'get_.*idle_notification' "$LOG2"; then
+	fail "--blank-after-ms 0 still asked for idle notifications" "$LOG2"
 fi
 
 kill "$TP_PID" 2>/dev/null || true
@@ -198,22 +171,11 @@ XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR3" \
 WLR_BACKENDS=headless \
 WLR_RENDERER=pixman \
 WLR_HEADLESS_OUTPUTS=2 \
+WAYLAND_DEBUG=client \
 "$TAM_PANE" -c "$CFG3" >"$LOG3" 2>&1 &
 TP_PID=$!
 
-i=0
-while [ $i -lt 50 ]; do
-	if [ -s "$READY3" ] && grep -q '^LOCKED$' "$READY3"; then
-		break
-	fi
-	sleep 0.1
-	i=$((i + 1))
-done
-
-if ! grep -q '^LOCKED$' "$READY3" 2>/dev/null; then
-	echo "FAIL: production tam-hide --ready-fd 3 did not report LOCKED" >&2
-	cat "$LOG3" >&2
-	exit 1
-fi
+until_true grep -q '^LOCKED$' "$READY3" ||
+	fail "production tam-hide --ready-fd 3 did not report LOCKED" "$LOG3"
 
 echo "PASS: test_tam_pane_headless (2 outputs, WAYLAND_SOCKET lock, idle blanking 2x POWER_OFF, disabled-blank mode, fail-closed SIGTERM, prod --ready-fd)"

@@ -5,6 +5,10 @@ export TIMING
 MAKE_TIMER  := $(if $(wildcard $(CURDIR)/tools/make-timer.lua),$(LUA) $(CURDIR)/tools/make-timer.lua,)
 RUN_SESSION  = $(if $(MAKE_TIMER),$(MAKE_TIMER) session,)
 RUN_STAGE    = $(if $(MAKE_TIMER),$(MAKE_TIMER) run,sh -c 'shift; exec "$$@"' _)
+RUN_EACH     = $(if $(MAKE_TIMER),$(MAKE_TIMER) each,sh -c 'shift; for c; do sh -c "$$c" || exit 1; done' _)
+# Build stages use every CPU, or share the jobs of an outer "make -j".
+JOBS        ?= $(shell nproc)
+PAR          = $(if $(findstring jobserver,$(MAKEFLAGS)),,-j$(JOBS))
 
 CC ?= gcc
 PKG_CONFIG ?= pkg-config
@@ -71,7 +75,7 @@ all:
 	+@$(RUN_SESSION) "tam-hide: all" $(MAKE) --no-print-directory _all
 
 _all:
-	+@$(RUN_STAGE) "Build tam-hide binaries" $(MAKE) --no-print-directory $(BUILD)/tam-hide $(BUILD)/tam-hided $(BUILD)/tam-hidectl
+	+@$(RUN_STAGE) "Build tam-hide binaries" $(MAKE) $(PAR) --no-print-directory $(BUILD)/tam-hide $(BUILD)/tam-hided $(BUILD)/tam-hidectl
 
 $(BUILD) $(PROTO_DIR):
 	mkdir -p $@
@@ -111,7 +115,7 @@ $(BUILD)/test_passcode_store: tests/test_passcode_store.c src/passcode_store.c s
 		tests/test_passcode_store.c src/passcode_store.c $(LDFLAGS) $(ARGON2_LIBS)
 
 $(BUILD)/test_controller: tests/test_controller.c src/controller.c src/vt.c src/passcode_store.c src/auth_controller.c src/controller.h src/vt.h src/passcode_store.h src/auth_controller.h | $(BUILD)
-	$(CC) $(CFLAGS) -Isrc $(ARGON2_CFLAGS) -o $@ \
+	$(CC) $(CFLAGS) -DREQUEST_MS=100 -Isrc $(ARGON2_CFLAGS) -o $@ \
 		tests/test_controller.c src/controller.c src/vt.c src/passcode_store.c src/auth_controller.c $(LDFLAGS) $(ARGON2_LIBS)
 
 $(BUILD)/test_lock_state: tests/test_lock_state.c src/lock_state.c src/lock_state.h | $(BUILD)
@@ -135,28 +139,28 @@ test:
 	+@$(RUN_SESSION) "tam-hide: test" $(MAKE) --no-print-directory _test
 
 _test:
-	+@$(RUN_STAGE) "Build unit tests" $(MAKE) --no-print-directory $(BUILD)/test_passcode_store $(BUILD)/test_controller $(BUILD)/test_vt_prompt $(BUILD)/test_lock_state $(BUILD)/test_power_policy $(BUILD)/test_auth $(BUILD)/test_wayland_lock
-	@$(RUN_STAGE) "Unit tests" sh -c './$(BUILD)/test_passcode_store && ./$(BUILD)/test_controller && ./$(BUILD)/test_vt_prompt && ./$(BUILD)/test_lock_state && ./$(BUILD)/test_power_policy && ./$(BUILD)/test_auth'
+	+@$(RUN_STAGE) "Build unit tests" $(MAKE) $(PAR) --no-print-directory $(BUILD)/test_passcode_store $(BUILD)/test_controller $(BUILD)/test_vt_prompt $(BUILD)/test_lock_state $(BUILD)/test_power_policy $(BUILD)/test_auth $(BUILD)/test_wayland_lock
+	@$(RUN_EACH) "Unit tests" $(addprefix ./$(BUILD)/,test_passcode_store test_controller test_vt_prompt test_lock_state test_power_policy test_auth)
 
 test-headless:
 	+@$(RUN_SESSION) "tam-hide: test-headless" $(MAKE) --no-print-directory _test-headless
 
 _test-headless:
-	+@$(RUN_STAGE) "Build headless test" $(MAKE) --no-print-directory $(BUILD)/test_wayland_lock $(BUILD)/tam-hide
+	+@$(RUN_STAGE) "Build headless test" $(MAKE) $(PAR) --no-print-directory $(BUILD)/test_wayland_lock $(BUILD)/tam-hide
 	@$(RUN_STAGE) "Headless tam-pane tests" ./tests/test_tam_pane_headless.sh
 
 install:
 	+@$(RUN_SESSION) "tam-hide: install" $(MAKE) --no-print-directory _install
 
 _install:
-	+@$(RUN_STAGE) "Build tam-hide" $(MAKE) --no-print-directory $(BUILD)/tam-hide
+	+@$(RUN_STAGE) "Build tam-hide" $(MAKE) $(PAR) --no-print-directory $(BUILD)/tam-hide
 	@$(RUN_STAGE) "Install tam-hide" install -Dm755 $(BUILD)/tam-hide $(DESTDIR)$(PREFIX)/bin/tam-hide
 
 install-seat:
 	+@$(RUN_SESSION) "tam-hide: install-seat" $(MAKE) --no-print-directory _install-seat
 
 _install-seat:
-	+@$(RUN_STAGE) "Build seat binaries" $(MAKE) --no-print-directory $(BUILD)/tam-hided $(BUILD)/tam-hidectl
+	+@$(RUN_STAGE) "Build seat binaries" $(MAKE) $(PAR) --no-print-directory $(BUILD)/tam-hided $(BUILD)/tam-hidectl
 	@$(RUN_STAGE) "Install seat binaries" sh -c 'install -Dm755 $(BUILD)/tam-hided $(DESTDIR)$(PREFIX)/bin/tam-hided && install -Dm755 $(BUILD)/tam-hidectl $(DESTDIR)$(PREFIX)/bin/tam-hidectl'
 
 clean:

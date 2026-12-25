@@ -19,6 +19,9 @@
 #define MAX_IPC_LINE 384
 #define MAX_IPC_RESP 4096
 #define PICK_TTL_MS 30000
+#ifndef REQUEST_MS /* the test build waits less */
+#define REQUEST_MS 2000
+#endif
 #define MAX_SERVER_LOCKOUT_SEC 10
 
 static int64_t ctrl_monotonic_ms(void) {
@@ -835,7 +838,7 @@ int controller_dispatch(struct seat_controller *c,
  * sends none) must not hold it: the old reader allowed 2 s per byte. The
  * reader wipes its copy of the bytes, which may carry a passcode. */
 static ssize_t read_bounded_line(int fd, char *buf, size_t max_len) {
-	ssize_t n = tam_sock_read_line(fd, buf, max_len, 2000);
+	ssize_t n = tam_sock_read_line(fd, buf, max_len, REQUEST_MS);
 	if (n >= 0)
 		return n;
 	if (errno == ENODATA) {

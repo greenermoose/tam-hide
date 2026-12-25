@@ -3,9 +3,13 @@ WHATNOW
 What tam-hide is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-18, with W14
+Updated: 2026-12-25
 
 STATE
+
+  0.3.8 on dev: the request deadline is a build value, so its test takes a
+  tenth of a second. The headless test asks the compositor for its lock
+  state instead of pausing. Behavior is unchanged. Not installed.
 
   Brought tam-hide up to the tam-idol 1.8.1 standard (W14): migrated
   ROADMAP.md to PH01–PH02 headings and zero-padded plans/P01–P02 files,
