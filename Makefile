@@ -2,8 +2,19 @@ LUA ?= lua
 TIMING ?= 1
 export TIMING
 
-MAKE_TIMER  := $(if $(wildcard $(CURDIR)/tools/make-timer.lua),$(LUA) $(CURDIR)/tools/make-timer.lua,)
-RUN_SESSION  = $(if $(MAKE_TIMER),$(MAKE_TIMER) session,)
+# The timer needs Lua 5.5 with the bit and ffi modules that tam-moon installs.
+# Without them, or with "make MAKE_TIMER=", the same stages run without
+# progress lines, times, stall checks or the block on sudo and pkexec in tests.
+ifneq ($(origin MAKE_TIMER),command line)
+MAKE_TIMER  := $(LUA) $(CURDIR)/tools/make-timer.lua
+ifneq ($(shell TAM_MAKE_STAGE_WAIT_FILE= $(MAKE_TIMER) wait true >/dev/null 2>&1 && echo yes),yes)
+MAKE_TIMER  :=
+ifeq ($(MAKELEVEL),0)
+$(warning no timing, stall checks or root block: $(LUA) cannot load bit and ffi; install tam-moon)
+endif
+endif
+endif
+RUN_SESSION  = $(if $(MAKE_TIMER),$(MAKE_TIMER) session,sh -c 'shift; exec "$$@"' _)
 RUN_STAGE    = $(if $(MAKE_TIMER),$(MAKE_TIMER) run,sh -c 'shift; exec "$$@"' _)
 RUN_EACH     = $(if $(MAKE_TIMER),$(MAKE_TIMER) each,sh -c 'shift; for c; do sh -c "$$c" || exit 1; done' _)
 # Build stages use every CPU, or share the jobs of an outer "make -j".
