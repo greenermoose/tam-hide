@@ -87,3 +87,12 @@ IN THIS REPOSITORY
   Index: one line per bug, its file name and title. Read the record
   for its status; the index does not repeat it.
   - B1-stale-version-after-bump.md: a rebuild after a version bump keeps the old version
+  - B2-login-manager-starts-later.md: logins are never found when the login
+    manager starts later
+  - B3-passcode-without-login.md: a passcode without a login opens nothing
+  - B4-text-login-desktop-stays-locked.md: a desktop started from a text
+    login cannot be unlocked
+  - B5-restart-forgets-desktop-lock.md: a locked desktop cannot be unlocked
+    after tam-hided restarts
+  - B6-replaced-login-stays-open.md: a login that is replaced at once does
+    not lock the seat

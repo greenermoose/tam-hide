@@ -1,0 +1,14 @@
+#!/bin/sh
+# Whole-seat lock controller, for runit. Do NOT install on a live workstation
+# without Fred's explicit approval and a recorded rollback point.
+#
+# Locks the seat to VT 7, which has no getty. The kernel keeps the VT locked if
+# the controller dies, and runsv starts it again a second later. "sv hup
+# tam-hided" reads the passcode store again.
+exec 2>&1
+install -d -m 0755 -o root -g root /run/tam-hide || exit 1
+install -d -m 0700 -o root -g root /var/lib/tam-hide || exit 1
+exec /usr/local/bin/tam-hided --lock-vt 7 \
+	--socket /run/tam-hide/control.sock \
+	--auth-socket /run/tam-hide/auth.sock \
+	--store /var/lib/tam-hide/passcodes.db

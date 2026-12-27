@@ -85,6 +85,7 @@ void auth_controller_on_locked(void *vctx) {
 	struct auth_controller_ctx *ctx = vctx;
 	if (!ctx || !ctx->socket_path || ctx->session_vt <= 0)
 		return;
+	ctx->locked = true;
 	(void)auth_controller_confirm_lock(ctx->socket_path, ctx->session_vt);
 }
 
@@ -121,6 +122,10 @@ void auth_controller_verify(const char *password, size_t len, void *vctx,
 
 	char resp[4096];
 	int rc = ipc_roundtrip(ctx->socket_path, req, req_len, resp, sizeof(resp));
+	if (rc == 0 && ctx->locked &&
+		strncmp(resp, "ERR permission_denied", 21) == 0 &&
+		auth_controller_confirm_lock(ctx->socket_path, ctx->session_vt) == 0)
+		rc = ipc_roundtrip(ctx->socket_path, req, req_len, resp, sizeof(resp));
 	explicit_bzero(req, sizeof(req));
 	if (rc < 0) {
 		explicit_bzero(resp, sizeof(resp));

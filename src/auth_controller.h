@@ -4,17 +4,21 @@
 
 #include "auth.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 
 struct auth_controller_ctx {
 	const char *socket_path;
 	int session_vt;
+	bool locked; /* the compositor has confirmed the lock */
 };
 
 /* Report compositor lock acquisition (ext_session_lock_v1.locked) to tam-hided. */
 int auth_controller_confirm_lock(const char *socket_path, int vt_nr);
 
-/* Verify a passcode against tam-hided's auth socket (AUTH <passcode>). */
+/* Verify a passcode against tam-hided's auth socket (AUTH <passcode>). A
+ * tam-hided that has restarted no longer knows of the lock and refuses; it is
+ * told again, once. */
 void auth_controller_verify(const char *password, size_t len, void *ctx,
 							struct auth_result *out);
 

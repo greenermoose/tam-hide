@@ -2,6 +2,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/kd.h>
 #include <linux/vt.h>
 #include <stdio.h>
 #include <string.h>
@@ -86,6 +87,20 @@ static int linux_activate_and_wait(void *vctx, int vt_nr) {
     return rc;
 }
 
+static int linux_is_text(void *vctx, int vt_nr) {
+    (void)vctx;
+    char path[32];
+    snprintf(path, sizeof(path), "/dev/tty%d", vt_nr);
+    int fd = open_tty_dev(path);
+    if (fd < 0) {
+        return fd;
+    }
+    int mode = KD_GRAPHICS;
+    int rc = ioctl(fd, KDGETMODE, &mode) < 0 ? -errno : mode == KD_TEXT;
+    close(fd);
+    return rc;
+}
+
 #ifndef TAM_HIDE_VERSION
 #define TAM_HIDE_VERSION "0.2.2"
 #endif
@@ -129,6 +144,7 @@ void vt_linux_init(struct vt_ops *ops, struct linux_vt_ctx *ctx, const char *tty
     ops->lock_switch = linux_lock_switch;
     ops->unlock_switch = linux_unlock_switch;
     ops->activate_and_wait = linux_activate_and_wait;
+    ops->is_text = linux_is_text;
     ops->render_banner = linux_render_banner;
 }
 

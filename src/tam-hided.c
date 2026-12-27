@@ -156,7 +156,7 @@ int main(int argc, char **argv) {
 
 	struct session_watcher watcher;
 	memset(&watcher, 0, sizeof(watcher));
-	watcher.fd = -1;
+	watcher.fd = watcher.folder_fd = watcher.mounts_fd = -1;
 	if (use_logind) {
 		int wrc = session_watcher_init(&watcher);
 		if (wrc == 0) {
@@ -182,7 +182,8 @@ int main(int argc, char **argv) {
 			TAM_HIDE_VERSION, lock_vt, socket_path,
 			auth_socket_path ? " auth_socket=" : "",
 			auth_socket_path ? auth_socket_path : "",
-			watcher.active ? " logind=on" : "",
+			!watcher.active ? "" :
+			session_watcher_found(&watcher) ? " logind=on" : " logind=waiting",
 			prompt.active ? " vt_prompt=on" : "");
 	fflush(stderr);
 
@@ -257,7 +258,13 @@ int main(int argc, char **argv) {
 					fflush(stderr);
 					session_watcher_destroy(&watcher);
 				} else if (pfds[idx_watch].revents & POLLIN) {
+					bool found = session_watcher_found(&watcher);
 					(void)session_watcher_sync(&watcher, &ctrl);
+					if (session_watcher_found(&watcher) != found) {
+						fprintf(stderr, "tam-hided: login manager %s\n",
+								found ? "gone; waiting for it" : "found");
+						fflush(stderr);
+					}
 				}
 			}
 			if (idx_prompt >= 0) {

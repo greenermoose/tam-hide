@@ -1,8 +1,8 @@
 # P2: Workstation readiness and `tam-pane` DRM/KMS integration
 
-- **Status:** in progress at `0.3.6`. P2a (`0.3.0`) and P2b (`0.3.1`, KVM
-  verification) are done. P2c, the live workstation rollout, awaits Fred and
-  belongs to Tamlinux 0.9. Versions `0.3.2`–`0.3.6` went to other fixes, so P2c
+- **Status:** in progress at `0.3.9`. P2a (`0.3.0`), P2b (`0.3.1`, KVM
+  verification) and P2d (`0.3.9`, locking without systemd) are done. P2c, the live workstation rollout, awaits Fred and
+  belongs to Tamlinux 0.9. Versions `0.3.2`–`0.3.8` went to other fixes, so P2c
   takes the next free patch number.
 - **Versions:** `0.3.0` to `0.3.x`
 
@@ -56,6 +56,18 @@ installation.
 3. **Phase P2c (number open, awaits Fred): Live workstation rollout**
    - Install and verify on a Fred-selected host with an explicit approval and
      recorded Snapper rollback point.
+4. **Phase P2d (`0.3.9`, done in W15): Locking without systemd**
+   - `openrc/tam-hided` and `runit/tam-hided/run` start `tam-hided` and start
+     it again when it dies. No make target installs them.
+   - `tam-hided` waits for a login manager that starts later (B2).
+   - `make test-vm` boots Alpine, Arch, Gentoo and Void and locks and unlocks
+     a desktop and a console in each. It found and checks B2, B4 and B5. B6
+     has a unit test.
+
+## Before the service starts at boot
+
+- B3: a correct passcode opens nothing for someone who has not logged in.
+  With the service started at boot, this can shut everyone out.
 
 ## Acceptance
 
@@ -65,11 +77,12 @@ installation.
   `controller_reconcile_sessions`.
 - `0.3.1`: Disposable KVM `tam-pane` DRM/KMS verification matrix passes and is
   recorded under `upstream/`.
+- `0.3.9`: `make test-vm` passes on all four rootstocks.
 - P2c: Live host verification accepted by Fred with rollback point recorded.
 
 ## Dependencies
 
-- `libsystemd` (`sd-login`, optional via `USE_SYSTEMD?=1`, default `1` on
+- `libsystemd` or `libelogind` (`sd-login`, optional via `USE_SYSTEMD?=1`, default `1` on
   systemd hosts; `USE_SYSTEMD=0` keeps clean non-systemd builds).
 
 ## Risks

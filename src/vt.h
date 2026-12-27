@@ -12,6 +12,8 @@ struct vt_ops {
     int (*lock_switch)(void *ctx);
     int (*unlock_switch)(void *ctx);
     int (*activate_and_wait)(void *ctx, int vt_nr);
+    /* 1 when the VT shows text, 0 when a program draws on it. */
+    int (*is_text)(void *ctx, int vt_nr);
     int (*render_banner)(void *ctx, int lock_vt, const char *status);
 };
 

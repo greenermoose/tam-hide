@@ -80,7 +80,7 @@ PROTO_SRCS := $(SESSION_LOCK_C) $(IDLE_NOTIFY_C) $(OUTPUT_POWER_C)
 LOCK_CORE_SRCS := src/wl_lock.c src/render.c src/lock_state.c src/power_policy.c src/auth.c src/auth_controller.c $(PROTO_SRCS)
 LOCK_CORE_HDRS := src/wl_lock.h src/render.h src/lock_state.h src/power_policy.h src/auth.h src/auth_controller.h $(PROTO_HDRS)
 
-.PHONY: all _all test _test test-headless _test-headless install _install install-seat _install-seat clean _clean
+.PHONY: all _all test _test test-headless _test-headless test-vm _test-vm install _install install-seat _install-seat clean _clean
 
 all:
 	+@$(RUN_SESSION) "tam-hide: all" $(MAKE) --no-print-directory _all
@@ -159,6 +159,15 @@ test-headless:
 _test-headless:
 	+@$(RUN_STAGE) "Build headless test" $(MAKE) $(PAR) --no-print-directory $(BUILD)/test_wayland_lock $(BUILD)/tam-hide
 	@$(RUN_STAGE) "Headless tam-pane tests" ./tests/test_tam_pane_headless.sh
+
+# Locks and unlocks in a virtual machine of each rootstock. Needs KVM and the
+# saved root file systems; see tests/vm.lua.
+ROOTSTOCKS ?= alpine void arch gentoo
+test-vm:
+	+@$(RUN_SESSION) "tam-hide: test-vm" $(MAKE) --no-print-directory _test-vm
+
+_test-vm:
+	@$(RUN_STAGE) "Virtual machines" $(LUA) tests/vm.lua all $(ROOTSTOCKS)
 
 install:
 	+@$(RUN_SESSION) "tam-hide: install" $(MAKE) --no-print-directory _install

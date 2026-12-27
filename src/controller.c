@@ -88,7 +88,17 @@ static bool active_graphical_unconfirmed(struct seat_controller *c) {
 	struct seat_session *s = find_session_by_vt(c, c->active_vt);
 	if (!s)
 		return false;
-	return s->kind == SESSION_KIND_GRAPHICAL && !s->lock_confirmed;
+	if (s->kind != SESSION_KIND_GRAPHICAL || s->lock_confirmed)
+		return false;
+	if (s->has_locker && c->vt.is_text &&
+		c->vt.is_text(c->vt.ctx, s->vt_nr) == 1) {
+		/* The desktop has ended and left its text login. */
+		s->has_locker = false;
+		s->kind = SESSION_KIND_CONSOLE;
+		s->lock_confirmed = true;
+		return false;
+	}
+	return true;
 }
 
 static bool auth_peer_allowed(struct seat_controller *c, uid_t peer_uid) {
@@ -252,6 +262,7 @@ int controller_reconcile_sessions(struct seat_controller *c,
 	bool active_was_registered =
 		(c->state == SEAT_STATE_ACTIVE_USER && c->active_vt != c->lock_vt &&
 		 find_session_by_vt(c, c->active_vt) != NULL);
+	bool active_replaced = false;
 
 	bool seen[TAM_HIDE_MAX_SESSIONS];
 	memset(seen, 0, sizeof(seen));
@@ -275,12 +286,22 @@ int controller_reconcile_sessions(struct seat_controller *c,
 		if (existing_idx >= 0) {
 			struct seat_session *s = &c->sessions[existing_idx];
 			seen[existing_idx] = true;
-			bool same_owner = (s->uid == ent->uid && s->kind == ent->kind);
+			bool same_login = s->id[0] == '\0' || strcmp(s->id, ent->id) == 0;
+			if (!same_login || s->uid != ent->uid)
+				s->has_locker = false;
+			enum session_kind kind =
+				s->has_locker ? SESSION_KIND_GRAPHICAL : ent->kind;
+			bool same_owner =
+				same_login && s->uid == ent->uid && s->kind == kind;
+			if (ent->vt_nr == c->active_vt &&
+				(!same_login || s->uid != ent->uid))
+				active_replaced = true;
+			snprintf(s->id, sizeof(s->id), "%s", ent->id);
 			s->uid = ent->uid;
-			s->kind = ent->kind;
+			s->kind = kind;
 			snprintf(s->username, sizeof(s->username), "%s", ent->username);
 			if (!same_owner)
-				s->lock_confirmed = (ent->kind == SESSION_KIND_CONSOLE);
+				s->lock_confirmed = (kind == SESSION_KIND_CONSOLE);
 			continue;
 		}
 
@@ -288,6 +309,7 @@ int controller_reconcile_sessions(struct seat_controller *c,
 			if (!c->sessions[i].active) {
 				struct seat_session *s = &c->sessions[i];
 				s->active = true;
+				snprintf(s->id, sizeof(s->id), "%s", ent->id);
 				s->vt_nr = ent->vt_nr;
 				s->uid = ent->uid;
 				snprintf(s->username, sizeof(s->username), "%s", ent->username);
@@ -304,7 +326,8 @@ int controller_reconcile_sessions(struct seat_controller *c,
 			memset(&c->sessions[i], 0, sizeof(c->sessions[i]));
 	}
 
-	if (active_was_registered && find_session_by_vt(c, c->active_vt) == NULL) {
+	if (active_was_registered &&
+		(active_replaced || find_session_by_vt(c, c->active_vt) == NULL)) {
 		wipe_pending_pick(c);
 		int hrc = vt_atomic_handoff(&c->vt, c->lock_vt, NULL);
 		if (hrc == 0) {
@@ -402,6 +425,8 @@ static int handle_register_session(struct seat_controller *c, const char *args,
 	}
 
 	slot->active = true;
+	slot->id[0] = '\0';
+	slot->has_locker = false;
 	slot->vt_nr = vt_nr;
 	slot->uid = (uid_t)uid_v;
 	snprintf(slot->username, sizeof(slot->username), "%s", user_s);
@@ -451,6 +476,12 @@ static int handle_confirm_lock(struct seat_controller *c, uid_t peer_uid,
 	if (!is_admin && peer_uid != c->allowed_uid && s->uid != peer_uid) {
 		snprintf(resp, resp_size, "ERR permission_denied\n");
 		return -EPERM;
+	}
+	if (s->uid == peer_uid) {
+		/* Only a compositor's locker says this, so this is a desktop. */
+		if (s->kind == SESSION_KIND_CONSOLE)
+			s->has_locker = true;
+		s->kind = SESSION_KIND_GRAPHICAL;
 	}
 	s->lock_confirmed = true;
 	snprintf(resp, resp_size, "OK lock_confirmed vt=%d\n", vt_nr);
@@ -848,6 +879,13 @@ static ssize_t read_bounded_line(int fd, char *buf, size_t max_len) {
 	return -errno;
 }
 
+/* One write, which SO_SNDTIMEO bounds: a client that has gone away or does not
+ * read loses its answer, and must not hold up the seat. */
+static void send_reply(int fd, const char *text) {
+	ssize_t sent = write(fd, text, strlen(text));
+	(void)sent;
+}
+
 static int handle_socket_one(struct seat_controller *c, int listen_fd,
 							 bool is_auth) {
 	if (!c || listen_fd < 0)
@@ -863,15 +901,13 @@ static int handle_socket_one(struct seat_controller *c, int listen_fd,
 
 	struct ucred cred;
 	if (tam_sock_peer_uid(client_fd, &cred.uid) < 0) {
-		const char *err = "ERR peercred_failed\n";
-		(void)write(client_fd, err, strlen(err));
+		send_reply(client_fd, "ERR peercred_failed\n");
 		close(client_fd);
 		return -EACCES;
 	}
 
 	if (!is_auth && cred.uid != c->allowed_uid) {
-		const char *err = "ERR permission_denied\n";
-		(void)write(client_fd, err, strlen(err));
+		send_reply(client_fd, "ERR permission_denied\n");
 		close(client_fd);
 		return -EPERM;
 	}
@@ -891,7 +927,7 @@ static int handle_socket_one(struct seat_controller *c, int listen_fd,
 		(void)controller_dispatch(c, req, resp, sizeof(resp));
 
 	explicit_bzero(req, sizeof(req));
-	(void)write(client_fd, resp, strlen(resp));
+	send_reply(client_fd, resp);
 	explicit_bzero(resp, sizeof(resp));
 	close(client_fd);
 	return 0;

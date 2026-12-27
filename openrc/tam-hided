@@ -1,0 +1,38 @@
+#!/sbin/openrc-run
+# Whole-seat lock controller, for OpenRC. Do NOT install on a live
+# workstation without Fred's explicit approval and a recorded rollback point.
+#
+# Locks the seat to VT 7, which has no getty. The kernel keeps the VT locked if
+# the controller dies, and supervise-daemon starts it again a second later.
+
+name="tam-hide seat lock"
+description="tam-hide whole-seat VT controller"
+description_reload="Read the passcode store again"
+
+supervisor=supervise-daemon
+command=/usr/local/bin/tam-hided
+command_args="--lock-vt 7 --socket /run/tam-hide/control.sock
+	--auth-socket /run/tam-hide/auth.sock
+	--store /var/lib/tam-hide/passcodes.db"
+respawn_delay=1
+respawn_max=0
+
+extra_started_commands="reload"
+
+depend() {
+	need localmount
+	# Not "need": without elogind the seat must still lock.
+	use elogind
+	after elogind
+}
+
+start_pre() {
+	checkpath -d -m 0755 -o root:root /run/tam-hide
+	checkpath -d -m 0700 -o root:root /var/lib/tam-hide
+}
+
+reload() {
+	ebegin "Reloading the tam-hide passcode store"
+	supervise-daemon "$RC_SVCNAME" --signal HUP
+	eend $?
+}

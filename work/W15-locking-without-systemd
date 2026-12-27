@@ -1,0 +1,40 @@
+W15 - Locking without systemd (0.3.9)
+
+Date: 2026-12-26
+Branch: dev
+Tool and model: Claude Code 2.1.358, claude-opus-5-6
+Asked: "Plan: Do the next open work slice of tamlinux 0.9. Coordinate with
+the other agents." Then: "Start the plan". The slice was locking a desktop
+and a console on Alpine, Gentoo and Void as on Arch.
+
+DONE
+
+  - tests/vm.lua and tests/vm/: boot a saved system of each rootstock in
+    QEMU, build tam-hide there, type at its keyboard and look at its
+    display. "make test-vm" runs all four, two at a time.
+  - openrc/tam-hided and runit/tam-hided/run. No make target installs them.
+  - Fixed B2, B4, B5 and B6. B3 is open and needs a design.
+  - Replies to socket clients build on Gentoo, where the compiler refused
+    an ignored write().
+
+CHECKED
+
+  - make test-vm on 0.3.9: 16 checks pass on each of Alpine, Arch, Gentoo
+    and Void. About 45 seconds for two. Arch and Gentoo ran before "all"
+    and the make target took a list; only that part changed afterwards.
+  - make all test test-headless, and make USE_SYSTEMD=0 all test: pass.
+  - 0.3.8 with the first 13 checks: Alpine passed; Void failed (B2).
+  - No real computer was changed.
+
+WHAT FAILED, AND WHY
+
+  - On Void, asking the login manager for its sessions before its service
+    has started makes D-Bus start another elogind. The service then mounts
+    folders over that one's files. The test now waits. A real Void computer
+    could meet this if something asks that early.
+  - Mesa crashed when QEMU quit normally, so the test kills QEMU.
+  - Arch's saved system has no time zone, so systemd asked for one at boot
+    and waited. The test turns that question off.
+  - tam-pane started on a VT that is not showing stays black after a
+    switch to it. The test starts it on the VT that shows.
+  - Four systems do not fit in /tmp together. Two do.

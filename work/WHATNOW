@@ -3,9 +3,14 @@ WHATNOW
 What tam-hide is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-25
+Updated: 2026-12-26, with W15
 
 STATE
+
+  0.3.9 on dev (W15): locks and unlocks a desktop and a console on Alpine,
+  Arch, Gentoo and Void. "make test-vm" checks it in a virtual machine of
+  each. The seat service has files for systemd, OpenRC and runit; nothing
+  installs them. Fixed B2, B4, B5 and B6. Not installed anywhere.
 
   0.3.8 on dev: the request deadline is a build value, so its test takes a
   tenth of a second. The headless test asks the compositor for its lock
@@ -47,7 +52,12 @@ STATE
 
 NEXT
 
-  1. Phase P2c (next free `0.3.x`): Live workstation rollout once Fred selects a target
+  1. B3: decide what a correct passcode does for someone who has not logged
+     in. Until then, tam-hided started at boot can shut everyone out. Add
+     the chosen behavior to check_boot in tests/vm.lua.
+  2. tam-idol 1.12.0 asks for keys/keybindings.md, because tam-hidectl reads
+     keys. idol-check fails until it exists.
+  3. Phase P2c (next free `0.3.x`): Live workstation rollout once Fred selects a target
      host and authorizes installation with a recorded Snapper rollback point.
 
 WAITING FOR FRED
@@ -57,7 +67,11 @@ WAITING FOR FRED
 
 WATCH OUT
 
-  Do not install `systemd/tam-hided.service` on a live host without Fred's
+  make test-vm needs KVM, the saved systems and QEMU's OpenGL display (see
+  the top of tests/vm.lua). Set TAM_HIDE_VM to a folder in /tmp to spare the
+  disk, and then run two: make test-vm ROOTSTOCKS="alpine void".
+
+  Do not install tam-hided's service on a live host without Fred's
   explicit approval and a recorded rollback point.
   Keep `make install` installing `tam-hide` alone until live seat rollout is
   authorized (`make install-seat` is opt-in).

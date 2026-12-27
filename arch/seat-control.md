@@ -66,7 +66,19 @@ protocols) share the same seat controller:
 - **Display power / blanking:** Adapter exposes blanking and wake hooks behind
   the same interface (not yet tested in VM).
 
-### 4. Failure recovery
+### 4. Finding logins
+
+`tam-hided` reads logins from systemd-logind or elogind through sd-login.
+The login manager may start later or mount a new `/run/systemd`, so
+`src/session_sync.c` waits for its folder and watches the mount table. It uses
+events only, no timer.
+
+A desktop started from a text login is a "tty" to the login manager. When that
+login's own `tam-hide` reports a lock, `tam-hided` treats it as a desktop. It
+does so until the login ends, or until the desktop has ended and its VT shows
+text.
+
+### 5. Failure recovery
 
 - **Locker client crash:** Compositor holds the VT fail-closed (T4a); the
   controller detects client exit and either restarts the lock client or
@@ -75,8 +87,10 @@ protocols) share the same seat controller:
   its death ends that session without exposing a shell (T4b); the controller
   switches the seat to the dedicated lock VT.
 - **Controller crash:** `VT_LOCKSWITCH` remains set in the kernel (T4c),
-  preventing unauthorized VT switches. `systemd` restarts the controller
-  (`Restart=always`); on startup, the controller re-attaches to the lock VT
+  preventing unauthorized VT switches. The init system starts the controller
+  again (`Restart=always` in systemd, supervise-daemon in OpenRC, runsv in
+  runit). A desktop's `tam-hide` tells the new controller of its lock when it
+  refuses a passcode. On startup, the controller re-attaches to the lock VT
   and re-verifies all active sessions before accepting input.
 - **Last-resort local recovery:** Documented physical-access boundary —
   if both the controller and its lock UI fail repeatedly, recovery requires
@@ -84,6 +98,8 @@ protocols) share the same seat controller:
 
 ## Known boundaries and open work
 
+- **No login yet:** a correct passcode opens nothing for someone who has not
+  logged in ([B3](../bugs/B3-passcode-without-login.md)).
 - **Local `logind` visibility (T7):** Unprivileged local users can still read
   session lists via `loginctl list-sessions` once logged in; `tam-hide`'s lock
   UI itself must never disclose account names or active sessions prior to

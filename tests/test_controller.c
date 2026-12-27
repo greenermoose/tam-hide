@@ -22,7 +22,13 @@ struct mock_vt {
 	int activate_calls;
 	int banner_calls;
 	int fail_activate_errno;
+	bool text;
 };
+
+static int m_is_text(void *v, int vt_nr) {
+	(void)vt_nr;
+	return ((struct mock_vt *)v)->text;
+}
 
 static int m_get_active(void *v, int *out) {
 	struct mock_vt *m = v;
@@ -71,6 +77,7 @@ static struct vt_ops make_mock_ops(struct mock_vt *m) {
 		.lock_switch = m_lock,
 		.unlock_switch = m_unlock,
 		.activate_and_wait = m_activate,
+		.is_text = m_is_text,
 		.render_banner = m_banner,
 	};
 	return ops;
@@ -509,6 +516,91 @@ static void test_reconcile_sessions(void) {
 	controller_cleanup(&c, true);
 }
 
+/* A login that ends and is followed at once by another of the same user on the
+ * same VT is a new session: the seat locks, and a lock is not inherited. */
+static void test_replaced_session(void) {
+	struct mock_vt m = { .active_vt = 7, .locked = false };
+	struct vt_ops ops = make_mock_ops(&m);
+	char sock[64];
+	snprintf(sock, sizeof(sock), "/tmp/tam-hide-again-%d.sock", (int)getpid());
+
+	struct seat_controller c;
+	assert(controller_init(&c, &ops, 7, sock, getuid()) == 0);
+
+	struct session_snapshot_entry snap[] = {
+		{ .id = "c1", .vt_nr = 1, .uid = 1000, .username = "alice", .kind = SESSION_KIND_GRAPHICAL },
+		{ .id = "c2", .vt_nr = 2, .uid = 1001, .username = "bob", .kind = SESSION_KIND_CONSOLE },
+	};
+	assert(controller_reconcile_sessions(&c, snap, 2) == 0);
+
+	char resp[1024];
+	assert(controller_dispatch(&c, "HANDOFF 2\n", resp, sizeof(resp)) == 0);
+	assert(controller_reconcile_sessions(&c, snap, 2) == 0);
+	assert(c.state == SEAT_STATE_ACTIVE_USER && m.active_vt == 2);
+
+	snprintf(snap[1].id, sizeof(snap[1].id), "c3");
+	assert(controller_reconcile_sessions(&c, snap, 2) == 0);
+	assert(c.state == SEAT_STATE_LOCKED && m.active_vt == 7 && m.locked);
+
+	assert(controller_dispatch(&c, "CONFIRM_LOCK 1\n", resp, sizeof(resp)) == 0);
+	assert(controller_reconcile_sessions(&c, snap, 2) == 0);
+	assert(controller_dispatch(&c, "SESSIONS\n", resp, sizeof(resp)) == 0);
+	assert(strstr(resp, "vt=1 uid=1000 user=alice kind=graphical locked=1") != NULL);
+	snprintf(snap[0].id, sizeof(snap[0].id), "c4");
+	assert(controller_reconcile_sessions(&c, snap, 2) == 0);
+	assert(controller_dispatch(&c, "SESSIONS\n", resp, sizeof(resp)) == 0);
+	assert(strstr(resp, "vt=1 uid=1000 user=alice kind=graphical locked=0") != NULL);
+
+	controller_cleanup(&c, true);
+}
+
+/* The login manager calls a desktop that was started from a text login a
+ * console. Its locker's word makes it a desktop, until that login ends. */
+static void test_desktop_from_text_login(void) {
+	struct mock_vt m = { .active_vt = 7, .locked = false };
+	struct vt_ops ops = make_mock_ops(&m);
+	char sock[64];
+	snprintf(sock, sizeof(sock), "/tmp/tam-hide-text-%d.sock", (int)getpid());
+
+	struct seat_controller c;
+	assert(controller_init(&c, &ops, 7, sock, 0) == 0);
+
+	struct session_snapshot_entry snap[] = {
+		{ .id = "c1", .vt_nr = 1, .uid = 1000, .username = "alice", .kind = SESSION_KIND_CONSOLE },
+	};
+	assert(controller_reconcile_sessions(&c, snap, 1) == 0);
+
+	char resp[1024];
+	assert(controller_dispatch(&c, "HANDOFF 1\n", resp, sizeof(resp)) == 0);
+	assert(controller_dispatch_auth(&c, 1000, "AUTH x\n", resp, sizeof(resp)) == -EPERM);
+	assert(controller_dispatch_auth(&c, 1001, "CONFIRM_LOCK 1\n", resp, sizeof(resp)) == -EPERM);
+	assert(!c.sessions[0].has_locker);
+
+	assert(controller_dispatch_auth(&c, 1000, "CONFIRM_LOCK 1\n", resp, sizeof(resp)) == 0);
+	assert(controller_reconcile_sessions(&c, snap, 1) == 0);
+	assert(controller_dispatch(&c, "SESSIONS\n", resp, sizeof(resp)) == 0);
+	assert(strstr(resp, "user=alice kind=graphical locked=1") != NULL);
+	assert(controller_dispatch_auth(&c, 1000, "AUTH x\n", resp, sizeof(resp)) == -EACCES);
+
+	/* Unlocked, it must lock before the seat leaves it, unless it has ended. */
+	c.sessions[0].lock_confirmed = false;
+	assert(controller_dispatch(&c, "LOCK\n", resp, sizeof(resp)) == -EAGAIN);
+	m.text = true;
+	assert(controller_dispatch(&c, "LOCK\n", resp, sizeof(resp)) == 0);
+	assert(c.sessions[0].kind == SESSION_KIND_CONSOLE);
+	m.text = false;
+	assert(controller_dispatch(&c, "HANDOFF 1\n", resp, sizeof(resp)) == 0);
+	assert(controller_dispatch_auth(&c, 1000, "CONFIRM_LOCK 1\n", resp, sizeof(resp)) == 0);
+
+	snprintf(snap[0].id, sizeof(snap[0].id), "c2");
+	assert(controller_reconcile_sessions(&c, snap, 1) == 0);
+	assert(!c.sessions[0].has_locker);
+	assert(c.sessions[0].kind == SESSION_KIND_CONSOLE);
+	assert(c.state == SEAT_STATE_LOCKED);
+
+	controller_cleanup(&c, true);
+}
+
 int main(void) {
 	test_slow_client_is_dropped();
 	test_startup_recovery_and_ipc();
@@ -517,6 +609,8 @@ int main(void) {
 	test_auth_socket_and_multi_account_picker();
 	test_reload_store();
 	test_reconcile_sessions();
+	test_replaced_session();
+	test_desktop_from_text_login();
 	printf("test_controller: all tests passed\n");
 	return 0;
 }

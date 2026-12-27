@@ -12,6 +12,7 @@
 
 #define TAM_HIDE_MAX_SESSIONS 16
 #define TAM_HIDE_MAX_PICK_CANDIDATES 16
+#define TAM_HIDE_SESSION_ID_MAX 64
 #define TAM_HIDE_PICK_TOKEN_HEX_LEN 32
 
 enum seat_state {
@@ -26,14 +27,17 @@ enum session_kind {
 
 struct seat_session {
 	bool active;
+	char id[TAM_HIDE_SESSION_ID_MAX]; /* login manager's; "" if registered by hand */
 	int vt_nr;
 	uid_t uid;
 	char username[TAM_HIDE_USER_MAX];
 	enum session_kind kind;
 	bool lock_confirmed;
+	bool has_locker; /* a text login whose desktop's tam-hide confirmed a lock */
 };
 
 struct session_snapshot_entry {
+	char id[TAM_HIDE_SESSION_ID_MAX];
 	int vt_nr;
 	uid_t uid;
 	char username[TAM_HIDE_USER_MAX];
@@ -111,8 +115,12 @@ int controller_reload_store(struct seat_controller *c);
 
 /*
  * Reconcile active seat0 sessions against an authoritative snapshot (e.g.
- * systemd-logind). Preserves lock_confirmed for unchanged (vt, uid, kind)
- * entries and fails closed back to lock_vt if the active user session ends.
+ * systemd-logind). Preserves lock_confirmed for unchanged (id, vt, uid, kind)
+ * entries and fails closed back to lock_vt if the active user session ends,
+ * also when another login has already taken its place. A session whose
+ * tam-hide has confirmed a lock stays graphical, whatever the snapshot says: a
+ * desktop started from a text login is still a "tty" to the login manager. It
+ * is a console again once that desktop has ended and its VT shows text.
  */
 int controller_reconcile_sessions(struct seat_controller *c,
 								  const struct session_snapshot_entry *entries,
