@@ -34,6 +34,8 @@ const char *seat_state_name(enum seat_state st) {
 		return "LOCKED";
 	case SEAT_STATE_ACTIVE_USER:
 		return "ACTIVE_USER";
+	case SEAT_STATE_OPEN:
+		return "OPEN";
 	default:
 		return "UNKNOWN";
 	}
@@ -153,11 +155,9 @@ static bool consttime_streq(const char *a, const char *b, size_t len) {
 	return diff == 0;
 }
 
-int controller_init(struct seat_controller *c,
-					const struct vt_ops *vt,
-					int lock_vt,
-					const char *socket_path,
-					uid_t allowed_uid) {
+static int init_controller(struct seat_controller *c, const struct vt_ops *vt,
+						   int lock_vt, const char *socket_path,
+						   uid_t allowed_uid, bool open) {
 	if (!c || !vt || !socket_path)
 		return -EINVAL;
 	if (lock_vt < TAM_VT_MIN || lock_vt > TAM_VT_MAX)
@@ -175,8 +175,21 @@ int controller_init(struct seat_controller *c,
 	passcode_store_init(&c->store);
 	strncpy(c->socket_path, socket_path, sizeof(c->socket_path) - 1);
 
+	c->login_vt = TAM_VT_MIN;
+	int rc;
+	if (open) {
+		rc = c->vt.get_active(c->vt.ctx, &c->active_vt);
+		if (rc < 0)
+			return rc;
+		if (c->active_vt != lock_vt)
+			c->login_vt = c->active_vt;
+		c->state = SEAT_STATE_OPEN;
+		c->starting = true;
+		goto bind;
+	}
+
 	/* Fail-closed first: engage VT_LOCKSWITCH before anything else. */
-	int rc = c->vt.lock_switch(c->vt.ctx);
+	rc = c->vt.lock_switch(c->vt.ctx);
 	if (rc < 0)
 		return rc;
 	c->vt_locked = true;
@@ -195,10 +208,75 @@ int controller_init(struct seat_controller *c,
 	if (c->vt.render_banner)
 		(void)c->vt.render_banner(c->vt.ctx, lock_vt, "controller ready");
 
+bind:;
 	int fd = bind_unix_socket(socket_path, 0600, (gid_t)-1);
 	if (fd < 0)
 		return fd;
 	c->listen_fd = fd;
+	return 0;
+}
+
+int controller_init(struct seat_controller *c, const struct vt_ops *vt,
+					int lock_vt, const char *socket_path, uid_t allowed_uid) {
+	return init_controller(c, vt, lock_vt, socket_path, allowed_uid, false);
+}
+
+int controller_init_open(struct seat_controller *c, const struct vt_ops *vt,
+						 int lock_vt, const char *socket_path,
+						 uid_t allowed_uid) {
+	return init_controller(c, vt, lock_vt, socket_path, allowed_uid, true);
+}
+
+int controller_open_seat(struct seat_controller *c) {
+	if (!c)
+		return -EINVAL;
+	int vt = -1;
+	int rc = c->vt.get_active(c->vt.ctx, &vt);
+	if (rc < 0)
+		return rc;
+	/* A controller that has just started may find what a killed one left. */
+	if (c->state == SEAT_STATE_OPEN && !(c->starting && vt == c->lock_vt))
+		return 0;
+
+	wipe_pending_pick(c);
+	rc = c->vt.unlock_switch(c->vt.ctx);
+	if (rc < 0)
+		return rc;
+	if (vt == c->lock_vt) {
+		rc = c->vt.activate_and_wait(c->vt.ctx, c->login_vt);
+		if (rc < 0) {
+			(void)c->vt.lock_switch(c->vt.ctx);
+			return rc;
+		}
+		vt = c->login_vt;
+	}
+	c->active_vt = vt;
+	c->vt_locked = false;
+	c->state = SEAT_STATE_OPEN;
+	return 0;
+}
+
+/* Someone has logged in on an open seat. */
+static int close_open_seat(struct seat_controller *c) {
+	/* First hold the VT, then look which one it is. */
+	int rc = c->vt.lock_switch(c->vt.ctx);
+	if (rc < 0)
+		return rc;
+	c->vt_locked = true;
+	int vt = -1;
+	rc = c->vt.get_active(c->vt.ctx, &vt);
+	if (rc == 0 && !c->starting && find_session_by_vt(c, vt)) {
+		c->active_vt = vt;
+		c->state = SEAT_STATE_ACTIVE_USER;
+		return 0;
+	}
+	rc = vt_atomic_handoff(&c->vt, c->lock_vt, NULL);
+	if (rc < 0)
+		return rc;
+	c->active_vt = c->lock_vt;
+	c->state = SEAT_STATE_LOCKED;
+	if (c->vt.render_banner)
+		(void)c->vt.render_banner(c->vt.ctx, c->lock_vt, "locked");
 	return 0;
 }
 
@@ -322,8 +400,18 @@ int controller_reconcile_sessions(struct seat_controller *c,
 	}
 
 	for (size_t i = 0; i < TAM_HIDE_MAX_SESSIONS; i++) {
-		if (c->sessions[i].active && !seen[i])
+		if (c->sessions[i].active && !seen[i]) {
+			c->login_vt = c->sessions[i].vt_nr;
 			memset(&c->sessions[i], 0, sizeof(c->sessions[i]));
+		}
+	}
+
+	if (c->state == SEAT_STATE_OPEN) {
+		for (size_t i = 0; i < TAM_HIDE_MAX_SESSIONS; i++) {
+			if (c->sessions[i].active)
+				return close_open_seat(c);
+		}
+		return 0;
 	}
 
 	if (active_was_registered &&
@@ -345,6 +433,8 @@ int controller_reconcile_sessions(struct seat_controller *c,
 
 static int perform_handoff_to_vt(struct seat_controller *c, int target_vt,
 								 double *elapsed_ms) {
+	if (c->state == SEAT_STATE_OPEN)
+		return -ENOENT;
 	if (target_vt == c->active_vt && c->state == SEAT_STATE_ACTIVE_USER) {
 		struct seat_session *s = find_session_by_vt(c, target_vt);
 		if (s && s->kind == SESSION_KIND_GRAPHICAL)
@@ -800,7 +890,11 @@ int controller_dispatch(struct seat_controller *c,
 				 seat_state_name(c->state), c->lock_vt, c->active_vt,
 				 c->vt_locked ? 1 : 0);
 	} else if (strcmp(buf, "LOCK") == 0) {
-		if (active_graphical_unconfirmed(c)) {
+		if (c->state == SEAT_STATE_OPEN) {
+			/* There would be nobody to unlock it. */
+			snprintf(resp, resp_size, "ERR nobody_logged_in\n");
+			rc = -ENOENT;
+		} else if (active_graphical_unconfirmed(c)) {
 			snprintf(resp, resp_size, "ERR lock_unconfirmed\n");
 			rc = -EAGAIN;
 		} else {

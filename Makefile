@@ -40,7 +40,8 @@ ARGON2_LIBS := $(shell $(PKG_CONFIG) --libs libargon2)
 PAM_LIBS := -lpam
 ifeq ($(USE_SYSTEMD),1)
 SYSTEMD_PC := $(if $(shell $(PKG_CONFIG) --exists libsystemd 2>/dev/null && echo yes),libsystemd,libelogind)
-SYSTEMD_CFLAGS := -DTAM_HIDE_HAVE_SYSTEMD=1 $(shell $(PKG_CONFIG) --cflags $(SYSTEMD_PC))
+# sd_session_get_leader() came with version 254.
+SYSTEMD_CFLAGS := -DTAM_HIDE_HAVE_SYSTEMD=1 $(if $(shell $(PKG_CONFIG) --atleast-version=254 $(SYSTEMD_PC) && echo yes),-DTAM_HIDE_HAVE_LEADER=1) $(shell $(PKG_CONFIG) --cflags $(SYSTEMD_PC))
 SYSTEMD_LIBS := $(shell $(PKG_CONFIG) --libs $(SYSTEMD_PC))
 else
 SYSTEMD_CFLAGS :=

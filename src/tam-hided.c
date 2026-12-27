@@ -115,12 +115,27 @@ int main(int argc, char **argv) {
 	struct vt_ops vops;
 	vt_linux_init(&vops, &vctx, tty_dev);
 
+	struct session_watcher watcher;
+	memset(&watcher, 0, sizeof(watcher));
+	watcher.fd = watcher.folder_fd = watcher.mounts_fd = -1;
+	if (use_logind) {
+		int wrc = session_watcher_init(&watcher);
+		if (wrc < 0 && wrc != -ENOTSUP)
+			fprintf(stderr, "tam-hided: logind watcher unavailable: %s\n",
+					strerror(-wrc));
+	}
+
+	/* Without a way to know who is logged in, start with the seat locked. */
 	struct seat_controller ctrl;
-	int rc = controller_init(&ctrl, &vops, lock_vt, socket_path, 0);
+	int rc = (watcher.active ? controller_init_open : controller_init)(
+		&ctrl, &vops, lock_vt, socket_path, 0);
 	if (rc < 0) {
 		fprintf(stderr, "tam-hided: init failed: %s\n", strerror(-rc));
 		return 1;
 	}
+	if (watcher.active)
+		(void)session_watcher_sync(&watcher, &ctrl);
+	ctrl.starting = false;
 
 	int lrc = controller_load_store(&ctrl, store_path);
 	if (lrc < 0 && lrc != -ENOENT) {
@@ -154,19 +169,6 @@ int main(int argc, char **argv) {
 		}
 	}
 
-	struct session_watcher watcher;
-	memset(&watcher, 0, sizeof(watcher));
-	watcher.fd = watcher.folder_fd = watcher.mounts_fd = -1;
-	if (use_logind) {
-		int wrc = session_watcher_init(&watcher);
-		if (wrc == 0) {
-			(void)session_watcher_sync(&watcher, &ctrl);
-		} else if (wrc != -ENOTSUP) {
-			fprintf(stderr, "tam-hided: logind watcher unavailable: %s\n",
-					strerror(-wrc));
-		}
-	}
-
 	struct vt_prompt prompt;
 	memset(&prompt, 0, sizeof(prompt));
 	prompt.fd = -1;
@@ -178,8 +180,8 @@ int main(int argc, char **argv) {
 		}
 	}
 
-	fprintf(stderr, "tam-hided %s: ready on lock_vt=%d socket=%s%s%s%s%s\n",
-			TAM_HIDE_VERSION, lock_vt, socket_path,
+	fprintf(stderr, "tam-hided %s: ready on lock_vt=%d state=%s socket=%s%s%s%s%s\n",
+			TAM_HIDE_VERSION, lock_vt, seat_state_name(ctrl.state), socket_path,
 			auth_socket_path ? " auth_socket=" : "",
 			auth_socket_path ? auth_socket_path : "",
 			!watcher.active ? "" :

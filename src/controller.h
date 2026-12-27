@@ -18,6 +18,7 @@
 enum seat_state {
 	SEAT_STATE_LOCKED = 0,
 	SEAT_STATE_ACTIVE_USER = 1,
+	SEAT_STATE_OPEN = 2, /* nobody is logged in; VTs switch freely */
 };
 
 enum session_kind {
@@ -67,6 +68,8 @@ struct seat_controller {
 	int active_vt;
 	enum seat_state state;
 	bool vt_locked;
+	bool starting; /* logins found now were there before the controller */
+	int login_vt;  /* where to show a login prompt when the seat opens */
 	uid_t allowed_uid;
 	int listen_fd;
 	char socket_path[108];
@@ -98,6 +101,23 @@ int controller_init(struct seat_controller *c,
 					uid_t allowed_uid);
 
 /*
+ * The same, but touch no VT: the seat stays as it is until
+ * controller_reconcile_sessions() finds a login. Clear c->starting once the
+ * logins that are already there have been looked for.
+ */
+int controller_init_open(struct seat_controller *c,
+						 const struct vt_ops *vt,
+						 int lock_vt,
+						 const char *socket_path,
+						 uid_t allowed_uid);
+
+/*
+ * Nobody is logged in: show a login prompt and let VTs switch, so that someone
+ * can. The caller must be sure that every login has ended.
+ */
+int controller_open_seat(struct seat_controller *c);
+
+/*
  * Bind the optional privilege-separated auth socket (CONFIRM_LOCK, AUTH,
  * SELECT, CANCEL only, gated by SO_PEERCRED). Pass gid == (gid_t)-1 to keep
  * default group.
@@ -121,6 +141,8 @@ int controller_reload_store(struct seat_controller *c);
  * tam-hide has confirmed a lock stays graphical, whatever the snapshot says: a
  * desktop started from a text login is still a "tty" to the login manager. It
  * is a console again once that desktop has ended and its VT shows text.
+ * An open seat becomes the user's when the login is on the VT that shows, and
+ * locks when it is not, or when the controller has only just started.
  */
 int controller_reconcile_sessions(struct seat_controller *c,
 								  const struct session_snapshot_entry *entries,

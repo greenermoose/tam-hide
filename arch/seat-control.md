@@ -73,6 +73,18 @@ The login manager may start later or mount a new `/run/systemd`, so
 `src/session_sync.c` waits for its folder and watches the mount table. It uses
 events only, no timer.
 
+The seat has three states:
+
+- **OPEN:** nobody is logged in. VT switching works, so anyone can reach a login
+  prompt. `tam-hidectl lock` is refused, because nobody could unlock it.
+- **ACTIVE_USER:** a login holds the VT that shows. An open seat goes here when
+  someone logs in on that VT, and locks if the login is on another VT.
+- **LOCKED:** VT 7 asks for a passcode. A `tam-hided` that starts while someone
+  is logged in begins here.
+
+The seat opens again only when the login manager lists no login and the first
+process of every login has ended. Hidden or lost session files are not enough.
+
 A desktop started from a text login is a "tty" to the login manager. When that
 login's own `tam-hide` reports a lock, `tam-hided` treats it as a desktop. It
 does so until the login ends, or until the desktop has ended and its VT shows
@@ -98,8 +110,11 @@ text.
 
 ## Known boundaries and open work
 
-- **No login yet:** a correct passcode opens nothing for someone who has not
-  logged in ([B3](../bugs/B3-passcode-without-login.md)).
+- **One login at a time:** while someone is logged in, VT switching is blocked.
+  Nobody can reach another VT's login prompt until that person logs out.
+- **No login manager:** if it never starts, `tam-hided` cannot see logins and the
+  seat stays open. With `--no-logind` or `USE_SYSTEMD=0` the seat starts locked,
+  and logins are registered by hand.
 - **Local `logind` visibility (T7):** Unprivileged local users can still read
   session lists via `loginctl list-sessions` once logged in; `tam-hide`'s lock
   UI itself must never disclose account names or active sessions prior to

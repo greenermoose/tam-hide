@@ -1,6 +1,6 @@
 # P2: Workstation readiness and `tam-pane` DRM/KMS integration
 
-- **Status:** in progress at `0.3.9`. P2a (`0.3.0`), P2b (`0.3.1`, KVM
+- **Status:** in progress at `0.3.10`. P2a (`0.3.0`), P2b (`0.3.1`, KVM
   verification) and P2d (`0.3.9`, locking without systemd) are done. P2c, the live workstation rollout, awaits Fred and
   belongs to Tamlinux 0.9. Versions `0.3.2`–`0.3.8` went to other fixes, so P2c
   takes the next free patch number.
@@ -64,10 +64,9 @@ installation.
      a desktop and a console in each. It found and checks B2, B4 and B5. B6
      has a unit test.
 
-## Before the service starts at boot
-
-- B3: a correct passcode opens nothing for someone who has not logged in.
-  With the service started at boot, this can shut everyone out.
+5. **`0.3.10` (done in W16): Open until someone logs in**
+   - Fred's choice for B3, 2026-12-26. The limits are in
+     [seat-control.md](../arch/seat-control.md).
 
 ## Acceptance
 
@@ -77,7 +76,7 @@ installation.
   `controller_reconcile_sessions`.
 - `0.3.1`: Disposable KVM `tam-pane` DRM/KMS verification matrix passes and is
   recorded under `upstream/`.
-- `0.3.9`: `make test-vm` passes on all four rootstocks.
+- `0.3.9` and `0.3.10`: `make test-vm` passes on all four rootstocks.
 - P2c: Live host verification accepted by Fred with rollback point recorded.
 
 ## Dependencies

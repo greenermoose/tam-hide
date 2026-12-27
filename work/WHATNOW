@@ -3,9 +3,13 @@ WHATNOW
 What tam-hide is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-26, with W15
+Updated: 2026-12-26, with W16
 
 STATE
+
+  0.3.10 on dev (W16): the seat stays open until someone logs in and opens
+  again after the last logout (B3, Fred's choice). A change of the login
+  manager's folder is no longer missed (B2). Not installed anywhere.
 
   0.3.9 on dev (W15): locks and unlocks a desktop and a console on Alpine,
   Arch, Gentoo and Void. "make test-vm" checks it in a virtual machine of
@@ -52,9 +56,8 @@ STATE
 
 NEXT
 
-  1. B3: decide what a correct passcode does for someone who has not logged
-     in. Until then, tam-hided started at boot can shut everyone out. Add
-     the chosen behavior to check_boot in tests/vm.lua.
+  1. Tamlinux 0.9 slice NB26: lock when idle and before sleep. The seat must
+     not lock while it is OPEN.
   2. tam-idol 1.12.0 asks for keys/keybindings.md, because tam-hidectl reads
      keys. idol-check fails until it exists.
   3. Phase P2c (next free `0.3.x`): Live workstation rollout once Fred selects a target

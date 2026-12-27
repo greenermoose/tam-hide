@@ -21,7 +21,7 @@ extra_started_commands="reload"
 
 depend() {
 	need localmount
-	# Not "need": without elogind the seat must still lock.
+	# Not "need": tam-hided waits for elogind itself.
 	use elogind
 	after elogind
 }

@@ -1,0 +1,31 @@
+W16 - The seat stays open until someone logs in (0.3.10)
+
+Date: 2026-12-26
+Branch: dev
+Tool and model: Claude Code 2.1.358, claude-opus-5-6
+Asked: which of two fixes for B3 Fred wanted. He answered: "Leave teh seat
+unlocked until someone logs in."
+
+DONE
+
+  - New seat state OPEN, before the first login and after the last logout.
+    arch/seat-control.md describes it and its limits.
+  - The seat opens only when the login manager lists nobody and the first
+    process of every login has ended.
+  - B2 again: 0.3.9 could miss a new mount over the login manager's folder.
+
+CHECKED
+
+  - make test-vm: 19 checks pass on each of Alpine, Arch, Gentoo and Void,
+    run two at a time.
+  - make all test test-headless, and make USE_SYSTEMD=0 all test: pass.
+  - No real computer was changed.
+
+WHAT FAILED, AND WHY
+
+  - The first tries at the B2 fault were guesses. One was right: the kernel
+    reports a mount just before it can be seen. The main cause was that
+    poll() on an epoll set takes the mount table's one report. A small
+    program in a private mount namespace showed it in seconds.
+  - Void's elogind has no sd_session_get_leader(). There the process number
+    is read from the session file.

@@ -2,8 +2,8 @@
 
 - **Status:** Fix available
 - **Severity:** critical
-- **Affected versions:** 0.3.0 to 0.3.8
-- **Fixed in:** 0.3.9
+- **Affected versions:** 0.3.0 to 0.3.9
+- **Fixed in:** 0.3.10; 0.3.9 fixed most of it
 - **Reported:** 2026-12-26, Claude Opus 5.6
 - **Found by:** `make test-vm`, written for 0.3.9
 
@@ -36,3 +36,9 @@ The watcher waits for that folder with inotify and looks again whenever the
 mount table changes. There is no timer. "started at boot: the seat is
 locked, and later logins are found" in `tests/vm.lua` failed on Void with
 0.3.8 and passes on all four rootstocks with 0.3.9.
+
+0.3.9 could still miss a mount. The mount table reports a change once, and
+`poll()` took the report before the code asked for it. The report also comes
+just before the new folder can be seen. 0.3.10 waits for the mount to finish
+and then, at every event, compares the folder it watches with the one at that
+path. "hidden login files do not open the seat" in `tests/vm.lua` checks it.

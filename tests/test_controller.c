@@ -601,6 +601,69 @@ static void test_desktop_from_text_login(void) {
 	controller_cleanup(&c, true);
 }
 
+/* Nobody can unlock a seat that nobody has logged in to, so it stays open. */
+static void test_open_until_login(void) {
+	struct mock_vt m = { .active_vt = 2, .locked = false };
+	struct vt_ops ops = make_mock_ops(&m);
+	char sock[64];
+	snprintf(sock, sizeof(sock), "/tmp/tam-hide-open-%d.sock", (int)getpid());
+
+	struct seat_controller c;
+	assert(controller_init_open(&c, &ops, 7, sock, getuid()) == 0);
+	assert(controller_reconcile_sessions(&c, NULL, 0) == 0);
+	assert(controller_open_seat(&c) == 0);
+	c.starting = false;
+	assert(c.state == SEAT_STATE_OPEN && m.active_vt == 2 && !m.locked);
+	assert(m.lock_calls == 0 && m.activate_calls == 0);
+
+	char resp[1024];
+	assert(controller_dispatch(&c, "LOCK\n", resp, sizeof(resp)) == -ENOENT);
+	assert(strstr(resp, "ERR nobody_logged_in") != NULL);
+	assert(c.state == SEAT_STATE_OPEN && !m.locked);
+
+	/* A login on the VT that shows keeps it. */
+	struct session_snapshot_entry snap[] = {
+		{ .id = "c1", .vt_nr = 2, .uid = 1000, .username = "alice", .kind = SESSION_KIND_CONSOLE },
+	};
+	assert(controller_reconcile_sessions(&c, snap, 1) == 0);
+	assert(c.state == SEAT_STATE_ACTIVE_USER && c.active_vt == 2);
+	assert(m.active_vt == 2 && m.locked);
+
+	/* It ends: locked until the caller is sure, then open where it was. */
+	assert(controller_reconcile_sessions(&c, NULL, 0) == 0);
+	assert(c.state == SEAT_STATE_LOCKED && m.active_vt == 7 && m.locked);
+	assert(controller_open_seat(&c) == 0);
+	assert(c.state == SEAT_STATE_OPEN && m.active_vt == 2 && !m.locked);
+
+	/* A login on a VT that does not show locks the seat. */
+	m.active_vt = 3;
+	assert(controller_reconcile_sessions(&c, snap, 1) == 0);
+	assert(c.state == SEAT_STATE_LOCKED && m.active_vt == 7 && m.locked);
+
+	/* A seat that cannot show a login prompt stays locked. */
+	assert(controller_reconcile_sessions(&c, NULL, 0) == 0);
+	m.fail_activate_errno = EIO;
+	assert(controller_open_seat(&c) == -EIO);
+	assert(c.state == SEAT_STATE_LOCKED && m.active_vt == 7 && m.locked);
+	controller_cleanup(&c, true);
+
+	/* Logins that were there before the controller lock the seat, also when
+	 * they are on the VT that shows. */
+	m = (struct mock_vt){ .active_vt = 2 };
+	assert(controller_init_open(&c, &ops, 7, sock, getuid()) == 0);
+	assert(controller_reconcile_sessions(&c, snap, 1) == 0);
+	assert(c.state == SEAT_STATE_LOCKED && m.active_vt == 7 && m.locked);
+	controller_cleanup(&c, true);
+
+	/* What a killed controller left locked opens if everyone has gone. */
+	m = (struct mock_vt){ .active_vt = 7, .locked = true };
+	assert(controller_init_open(&c, &ops, 7, sock, getuid()) == 0);
+	assert(m.active_vt == 7 && m.locked);
+	assert(controller_open_seat(&c) == 0);
+	assert(c.state == SEAT_STATE_OPEN && m.active_vt == 1 && !m.locked);
+	controller_cleanup(&c, true);
+}
+
 int main(void) {
 	test_slow_client_is_dropped();
 	test_startup_recovery_and_ipc();
@@ -611,6 +674,7 @@ int main(void) {
 	test_reconcile_sessions();
 	test_replaced_session();
 	test_desktop_from_text_login();
+	test_open_until_login();
 	printf("test_controller: all tests passed\n");
 	return 0;
 }

@@ -203,6 +203,9 @@ local function build_payload(at_boot)
             -- A person cannot log in before the login manager is up.
             -- Looking for its folder does not start it, as asking would.
             "until [ -d /run/systemd/sessions ]; do sleep 0.1; done\n" ..
+            -- At boot nobody logs in until the check asks for it, once.
+            (at_boot and "until rm /run/go-" .. user ..
+            " 2>/dev/null; do sleep 0.1; done\n" or "") ..
             "XDG_SESSION_TYPE=$(cat /srv/type-" .. user ..
             " 2>/dev/null || echo tty)\nexport XDG_SESSION_TYPE\n" ..
             "exec " .. (STOCK == "alpine" and "/bin/login" or
@@ -593,6 +596,17 @@ local function keys_stay_on(vt)
     expect("chvt to stay on VT " .. vt, on_vt(vt))
 end
 
+local OPEN = "tam-hidectl status | grep -q 'state=OPEN .*vt_locked=0'"
+
+local function keys_switch()
+    expect("an open seat", OPEN)
+    for _, n in ipairs({ 2, 3, 1 }) do
+        key("ctrl-alt-f" .. n)
+        wait_for("Ctrl+Alt+F" .. n .. " to switch", on_vt(n))
+    end
+    expect("the seat to stay open", OPEN)
+end
+
 local function check_seat()
     run("install -d -m 700 /var/lib/tam-hide")
     for id, user in ipairs({ "alice", "carol" }) do
@@ -676,25 +690,44 @@ local function check_seat()
     wait_for("the end of the session to lock the seat",
         status_is("LOCKED", 7))
     ok("a login that ends locks the seat")
+
+    -- carol's getty logs her in again, and alice's desktop still runs.
+    wait_for("carol's next login",
+        "tam-hidectl sessions | grep -q 'count=2'")
+    expect("an empty folder over the login files", "mount -t tmpfs none /run/systemd && " ..
+        "mkdir /run/systemd/seats && " ..
+        "echo IS_VTCONSOLE=1 > /run/systemd/seats/seat0 && " ..
+        "mkdir /run/systemd/sessions")
+    wait_for("the hidden logins to be missed",
+        "tam-hidectl sessions | grep -q 'count=0'")
+    run("sleep 0.5")
+    expect("the seat to stay locked", status_is("LOCKED", 7))
+    keys_stay_on(7)
+    expect("the login files to come back", "umount /run/systemd")
+    wait_for("alice to be found again",
+        "tam-hidectl sessions | grep -q user=alice")
+    expect("the seat to stay locked", status_is("LOCKED", 7))
+    ok("hidden login files do not open the seat")
 end
 
 -- The service starts with the computer, before anyone logs in.
 local function check_boot()
-    wait_for("the seat to lock at boot", status_is("LOCKED", 7))
-    wait_for("later logins to be found", "tam-hidectl sessions | " ..
-        "grep -q 'vt=1 .*user=alice' && tam-hidectl sessions | " ..
-        "grep -q 'vt=2 .*user=carol'")
-    keys_stay_on(7)
-    assert(look("boot").red == 0, "the desktop shows on the locked seat")
-    ok("started at boot: the seat is locked, and later logins are found")
-
-    -- bob has a passcode but has not logged in. See bugs/B3.
-    type_text(PASSCODE.bob .. "\n")
+    wait_for("the service", "tam-hidectl status")
+    wait_for("the login manager", "[ -d /run/systemd/sessions ]")
     run("sleep 1")
-    expect("a passcode without a login to open nothing", status_is("LOCKED", 7))
+    keys_switch()
+    local _, refused = run("tam-hidectl lock")
+    assert(refused ~= 0, "the seat locked with nobody logged in")
+    keys_switch()
+    ok("started at boot: open until someone logs in")
 
-    type_text(PASSCODE.alice .. "\n")
-    wait_for("alice's desktop", status_is("ACTIVE_USER", 1))
+    key("ctrl-alt-f1")
+    wait_for("VT 1", on_vt(1))
+    run("touch /run/go-alice")
+    wait_for("alice's login", status_is("ACTIVE_USER", 1))
+    keys_stay_on(1)
+    ok("started at boot: a login keeps its VT and holds the seat")
+
     wait_for_look("alice's desktop", "boot-unlocked", desktop)
     wait_for("tam-pane", UNLOCKED)
     key("shift")
@@ -714,6 +747,13 @@ local function check_boot()
     wait_for("the seat to lock", status_is("LOCKED", 7))
     assert(look("boot-locked").red == 0, "the desktop shows on VT 7")
     keys_stay_on(7)
+    run("touch /run/go-carol")
+    wait_for("carol's login", "tam-hidectl sessions | " ..
+        "grep -q 'vt=2 .*user=carol'")
+    -- bob has a passcode but no login.
+    type_text(PASSCODE.bob .. "\n")
+    run("sleep 1")
+    expect("a passcode without a login to open nothing", status_is("LOCKED", 7))
     type_text(PASSCODE.carol .. "\n")
     wait_for("carol's console", status_is("ACTIVE_USER", 2))
     keys_stay_on(2)
@@ -735,6 +775,20 @@ local function check_boot()
     type_text(PASSCODE.alice .. "\n")
     wait_for("alice's shell", status_is("ACTIVE_USER", 1))
     ok("a desktop that ends leaves a text login that still locks")
+
+    type_text("exit\n")
+    wait_for("alice's logout to lock the seat", "tam-hidectl sessions | " ..
+        "grep -q 'count=1' && " .. status_is("LOCKED", 7))
+    keys_stay_on(7)
+    run("pkill -HUP -u carol")
+    wait_for("the last logout to open the seat", OPEN)
+    keys_switch()
+    key("ctrl-alt-f1")
+    wait_for("VT 1", on_vt(1))
+    run("touch /run/go-alice")
+    wait_for("alice's second login", status_is("ACTIVE_USER", 1))
+    keys_stay_on(1)
+    ok("the last logout opens the seat for the next login")
 end
 
 if ACTION == "prepare" then

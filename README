@@ -29,9 +29,10 @@ console prompt, and `SIGHUP` reload in a disposable Arch KVM guest. Installing
 `tam-hided.service` on a live workstation remains gated on Fred's explicit
 approval and a recorded rollback point.
 
-Version 0.3.9 locks and unlocks on Alpine, Arch, Gentoo and Void, checked in
+Version 0.3.10 locks and unlocks on Alpine, Arch, Gentoo and Void, checked in
 a virtual machine of each with "make test-vm". The seat service has files for
-systemd, OpenRC and runit. Nothing installs them.
+systemd, OpenRC and runit. Nothing installs them. The seat stays open until
+someone logs in, and opens again when the last person logs out.
 
 Follows the tam-idol 1.8.1 standard.
 
