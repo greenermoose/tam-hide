@@ -4,7 +4,7 @@
 controller (`tam-hide`, `tam-hided`, `tam-hidectl`), written in C17 on
 top of `libtam`.
 
-- **Current version:** `0.3.10` (branch `dev`)
+- **Current version:** `0.3.11` (branch `dev`)
 - **Progress:** Phase PH01 complete (`0.0.0`–`0.2.2` VM-verified); Phase PH02a (`0.3.0`) workstation readiness and Phase PH02b (`0.3.1` disposable KVM `tam-pane` DRM/KMS verification) done on `dev`; locking verified on Alpine, Arch, Gentoo and Void (`0.3.9`); Phase PH02c (Fred-authorized live workstation rollout) next, planned for Tamlinux 0.9
 - **Versioning:** Semantic versioning; minor marks a locking capability
   tier, patch fixes defects or hardens protocols and IPC.

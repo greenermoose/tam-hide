@@ -78,8 +78,7 @@ OUTPUT_POWER_C := $(PROTO_DIR)/wlr-output-power-management-unstable-v1-protocol.
 PROTO_HDRS := $(SESSION_LOCK_H) $(IDLE_NOTIFY_H) $(OUTPUT_POWER_H)
 PROTO_SRCS := $(SESSION_LOCK_C) $(IDLE_NOTIFY_C) $(OUTPUT_POWER_C)
 
-LOCK_CORE_SRCS := src/wl_lock.c src/render.c src/lock_state.c src/power_policy.c src/auth.c src/auth_controller.c $(PROTO_SRCS)
-LOCK_CORE_HDRS := src/wl_lock.h src/render.h src/lock_state.h src/power_policy.h src/auth.h src/auth_controller.h $(PROTO_HDRS)
+LOCK_CORE_SRCS := src/wl_lock.c src/render.c src/lock_state.c src/power_policy.c src/auth.c src/auth_controller.c
 
 .PHONY: all _all test _test test-headless _test-headless test-vm _test-vm install _install install-seat _install-seat clean _clean
 
@@ -110,42 +109,59 @@ $(OUTPUT_POWER_H): $(OUTPUT_POWER_XML) | $(PROTO_DIR)
 $(OUTPUT_POWER_C): $(OUTPUT_POWER_XML) | $(PROTO_DIR)
 	$(WAYLAND_SCANNER) private-code $< $@
 
-$(BUILD)/tam-hide: $(LIBTAM_ARCHIVE) $(LIBTAM_KEYMAP_ARCHIVE) src/tam-hide.c src/auth_pam.c $(LOCK_CORE_SRCS) $(LOCK_CORE_HDRS) | $(BUILD)
-	$(CC) $(CFLAGS) -Isrc -I$(PROTO_DIR) $(WL_CFLAGS) -o $@ \
-		src/tam-hide.c src/auth_pam.c $(LOCK_CORE_SRCS) $(LDFLAGS) $(LIBTAM_KEYMAP_ARCHIVE) $(WL_LIBS) $(PAM_LIBS)
+# Each source is compiled once, and the programs and tests share the objects.
+# The compiler records the headers. The generated ones must exist first.
+OBJ := $(BUILD)/obj
+SRC_CFLAGS = $(CFLAGS) -Isrc -I$(PROTO_DIR) $(WL_CFLAGS) $(ARGON2_CFLAGS) $(SYSTEMD_CFLAGS) -MMD -MP
+PROTO_OBJS := $(PROTO_SRCS:$(PROTO_DIR)/%.c=$(OBJ)/%.o)
+LOCK_CORE_OBJS := $(LOCK_CORE_SRCS:src/%.c=$(OBJ)/%.o) $(PROTO_OBJS)
+HIDE_OBJS := $(OBJ)/tam-hide.o $(OBJ)/auth_pam.o $(LOCK_CORE_OBJS)
+HIDED_OBJS := $(addprefix $(OBJ)/,tam-hided.o controller.o vt.o passcode_store.o session_sync.o vt_prompt.o)
+HIDECTL_OBJS := $(addprefix $(OBJ)/,tam-hidectl.o passcode_store.o)
 
-$(BUILD)/tam-hided: $(LIBTAM_ARCHIVE) src/tam-hided.c src/controller.c src/vt.c src/passcode_store.c src/session_sync.c src/vt_prompt.c src/controller.h src/vt.h src/passcode_store.h src/session_sync.h src/vt_prompt.h | $(BUILD)
-	$(CC) $(CFLAGS) -Isrc $(ARGON2_CFLAGS) $(SYSTEMD_CFLAGS) -o $@ \
-		src/tam-hided.c src/controller.c src/vt.c src/passcode_store.c src/session_sync.c src/vt_prompt.c $(LDFLAGS) $(ARGON2_LIBS) $(SYSTEMD_LIBS)
+$(OBJ)/%.o: src/%.c Makefile | $(PROTO_HDRS)
+	@mkdir -p $(@D)
+	$(CC) $(SRC_CFLAGS) -c -o $@ $<
 
-$(BUILD)/tam-hidectl: $(LIBTAM_ARCHIVE) src/tam-hidectl.c src/passcode_store.c src/passcode_store.h | $(BUILD)
-	$(CC) $(CFLAGS) -Isrc $(ARGON2_CFLAGS) -o $@ \
-		src/tam-hidectl.c src/passcode_store.c $(LDFLAGS) $(ARGON2_LIBS)
+$(PROTO_OBJS): $(OBJ)/%.o: $(PROTO_DIR)/%.c Makefile
+	@mkdir -p $(@D)
+	$(CC) $(SRC_CFLAGS) -c -o $@ $<
 
-$(BUILD)/test_passcode_store: tests/test_passcode_store.c src/passcode_store.c src/passcode_store.h | $(BUILD)
-	$(CC) $(CFLAGS) -Isrc $(ARGON2_CFLAGS) -o $@ \
-		tests/test_passcode_store.c src/passcode_store.c $(LDFLAGS) $(ARGON2_LIBS)
+$(OBJ)/tests/%.o: tests/%.c Makefile | $(PROTO_HDRS)
+	@mkdir -p $(@D)
+	$(CC) $(SRC_CFLAGS) -c -o $@ $<
 
-$(BUILD)/test_controller: tests/test_controller.c src/controller.c src/vt.c src/passcode_store.c src/auth_controller.c src/controller.h src/vt.h src/passcode_store.h src/auth_controller.h | $(BUILD)
-	$(CC) $(CFLAGS) -DREQUEST_MS=100 -Isrc $(ARGON2_CFLAGS) -o $@ \
-		tests/test_controller.c src/controller.c src/vt.c src/passcode_store.c src/auth_controller.c $(LDFLAGS) $(ARGON2_LIBS)
+# The controller waits less for a request when it is under test.
+$(OBJ)/tests/controller.o: src/controller.c Makefile
+	@mkdir -p $(@D)
+	$(CC) $(SRC_CFLAGS) -DREQUEST_MS=100 -c -o $@ $<
+$(OBJ)/tests/test_controller.o: private SRC_CFLAGS += -DREQUEST_MS=100
 
-$(BUILD)/test_lock_state: tests/test_lock_state.c src/lock_state.c src/lock_state.h | $(BUILD)
-	$(CC) $(CFLAGS) -Isrc -o $@ tests/test_lock_state.c src/lock_state.c $(LDFLAGS)
+# These four print the version.
+$(addprefix $(OBJ)/,tam-hide.o tam-hided.o vt.o vt_prompt.o): VERSION
 
-$(BUILD)/test_power_policy: tests/test_power_policy.c src/power_policy.c src/power_policy.h | $(BUILD)
-	$(CC) $(CFLAGS) -Isrc -o $@ tests/test_power_policy.c src/power_policy.c $(LDFLAGS)
+-include $(wildcard $(OBJ)/*.d $(OBJ)/tests/*.d)
 
-$(BUILD)/test_auth: tests/test_auth.c src/auth.c src/auth.h src/lock_state.h | $(BUILD)
-	$(CC) $(CFLAGS) -Isrc -o $@ tests/test_auth.c src/auth.c $(LDFLAGS)
+$(BUILD)/tam-hide: $(HIDE_OBJS) $(LIBTAM_ARCHIVE) $(LIBTAM_KEYMAP_ARCHIVE)
+	$(CC) $(CFLAGS) -o $@ $(HIDE_OBJS) $(LDFLAGS) $(LIBTAM_KEYMAP_ARCHIVE) $(WL_LIBS) $(PAM_LIBS)
 
-$(BUILD)/test_vt_prompt: tests/test_vt_prompt.c src/vt_prompt.c src/controller.c src/vt.c src/passcode_store.c src/vt_prompt.h src/controller.h src/vt.h src/passcode_store.h | $(BUILD)
-	$(CC) $(CFLAGS) -Isrc $(ARGON2_CFLAGS) -o $@ \
-		tests/test_vt_prompt.c src/vt_prompt.c src/controller.c src/vt.c src/passcode_store.c $(LDFLAGS) $(ARGON2_LIBS) -lutil
+$(BUILD)/tam-hided: $(HIDED_OBJS) $(LIBTAM_ARCHIVE)
+	$(CC) $(CFLAGS) -o $@ $(HIDED_OBJS) $(LDFLAGS) $(ARGON2_LIBS) $(SYSTEMD_LIBS)
 
-$(BUILD)/test_wayland_lock: tests/test_wayland_lock.c $(LOCK_CORE_SRCS) $(LOCK_CORE_HDRS) | $(BUILD)
-	$(CC) $(CFLAGS) -Isrc -I$(PROTO_DIR) $(WL_CFLAGS) -o $@ \
-		tests/test_wayland_lock.c $(LOCK_CORE_SRCS) $(LDFLAGS) $(LIBTAM_KEYMAP_ARCHIVE) $(WL_LIBS)
+$(BUILD)/tam-hidectl: $(HIDECTL_OBJS) $(LIBTAM_ARCHIVE)
+	$(CC) $(CFLAGS) -o $@ $(HIDECTL_OBJS) $(LDFLAGS) $(ARGON2_LIBS)
+
+$(BUILD)/test_passcode_store: $(OBJ)/tests/test_passcode_store.o $(OBJ)/passcode_store.o
+$(BUILD)/test_controller: $(addprefix $(OBJ)/,tests/test_controller.o tests/controller.o vt.o passcode_store.o auth_controller.o)
+$(BUILD)/test_lock_state: $(OBJ)/tests/test_lock_state.o $(OBJ)/lock_state.o
+$(BUILD)/test_power_policy: $(OBJ)/tests/test_power_policy.o $(OBJ)/power_policy.o
+$(BUILD)/test_auth: $(OBJ)/tests/test_auth.o $(OBJ)/auth.o
+$(BUILD)/test_vt_prompt: $(addprefix $(OBJ)/,tests/test_vt_prompt.o vt_prompt.o controller.o vt.o passcode_store.o)
+$(addprefix $(BUILD)/,test_passcode_store test_controller test_lock_state test_power_policy test_auth test_vt_prompt): $(LIBTAM_ARCHIVE)
+	$(CC) $(CFLAGS) -o $@ $(filter %.o,$^) $(LDFLAGS) $(ARGON2_LIBS) -lutil
+
+$(BUILD)/test_wayland_lock: $(OBJ)/tests/test_wayland_lock.o $(LOCK_CORE_OBJS) $(LIBTAM_ARCHIVE) $(LIBTAM_KEYMAP_ARCHIVE)
+	$(CC) $(CFLAGS) -o $@ $(filter %.o,$^) $(LDFLAGS) $(LIBTAM_KEYMAP_ARCHIVE) $(WL_LIBS)
 
 test:
 	+@$(RUN_SESSION) "tam-hide: test" $(MAKE) --no-print-directory _test

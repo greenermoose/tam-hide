@@ -1,0 +1,27 @@
+W17 SEPARATE OBJECTS (0.3.11)
+
+Date: 2026-12-27
+AI harness: codex 0.180.0, then Claude Code 2.1.358
+AI model: gpt-6.3-astra, then claude-opus-5-6
+
+GUIDANCE
+
+  Fred: "Reduce duplicated code, shorten clean Grow builds and everyday
+  rebuilds, and make libtam the common foundation for functionality shared
+  across Tamlinux."
+
+  The plan is tamlinux plans/P41-faster-builds.md.
+  Codex began the work and Claude finished it.
+
+DONE
+
+  - Each source file is compiled once. Several were compiled again for
+    every program that uses them.
+  - A version change now rebuilds the programs that show the version.
+    Before, it rebuilt nothing and they kept the old number.
+
+CHECKED
+
+  make all, make test and make test-headless pass. make test-vm was not run.
+
+The measurements are in tamlinux work/W145-faster-builds.

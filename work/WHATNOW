@@ -3,9 +3,12 @@ WHATNOW
 What tam-hide is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-26, with W16
+Updated: 2026-12-27, with W17
 
 STATE
+
+  0.3.11 on dev (W17): each source file is compiled once, and a new version
+  number reaches the programs. Behavior is unchanged. Not installed.
 
   0.3.10 on dev (W16): the seat stays open until someone logs in and opens
   again after the last logout (B3, Fred's choice). A change of the login
