@@ -519,34 +519,24 @@ local function print_summary(ledger_path, label)
         and ("Make Timing Summary (" .. label .. ")")
         or "Make Timing Summary"
 
+    -- string.format takes no width over 99, and a stage name can be longer.
+    local function write_row(name, sec)
+        local pad = string.rep(" ", label_width - #name)
+        io.stdout:write(string.format("  %s%s  %7.2fs\n", name, pad, sec))
+    end
+
     io.stdout:write("\n" .. bar .. "\n")
     io.stdout:write(title .. "\n")
     io.stdout:write(bar .. "\n")
     for i = 1, #rows do
-        io.stdout:write(string.format(
-            "  %-" .. label_width .. "s  %7.2fs\n",
-            rows[i].display,
-            rows[i].sec
-        ))
+        write_row(rows[i].display, rows[i].sec)
     end
     io.stdout:write(dash .. "\n")
     if math.abs(stage_sum - active_time) >= 0.015 then
-        io.stdout:write(string.format(
-            "  %-" .. label_width .. "s  %7.2fs\n",
-            "Stage sum",
-            stage_sum
-        ))
-        io.stdout:write(string.format(
-            "  %-" .. label_width .. "s  %7.2fs\n",
-            "Active script time",
-            active_time
-        ))
+        write_row("Stage sum", stage_sum)
+        write_row("Active script time", active_time)
     else
-        io.stdout:write(string.format(
-            "  %-" .. label_width .. "s  %7.2fs\n",
-            "Total script time",
-            active_time
-        ))
+        write_row("Total script time", active_time)
     end
     io.stdout:write(bar .. "\n\n")
     io.stdout:flush()
