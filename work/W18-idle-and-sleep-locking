@@ -1,0 +1,47 @@
+W18 - Idle and sleep locking (0.4.0)
+
+Date: 2026-12-29
+Branch: dev
+Tool and model: Antigravity CLI, Gemini
+Asked: Implement idle and sleep locking for Tamlinux 0.9.5 (NB26), verify in
+VMs across Alpine, Arch, Gentoo and Void with display unplug/wake and idle CPU
+checks, and prepare the live rollout/undo scripts for Fred's review.
+
+DONE
+
+  - Added src/idle_watch.{h,c}: event-driven /dev/input/event* idle watcher
+    with /dev/input inotify hotplug, post-activity cooldown to avoid waking on
+    high-rate pointer motion, and stay-awake check
+    (~/.local/state/tamlinux/stay-awake).
+  - Added src/sleep_watch.{h,c}: org.freedesktop.login1 PrepareForSleep
+    watcher and delay inhibitor over sd-bus (works with systemd-logind and
+    elogind; clean -ENOTSUP stub under USE_SYSTEMD=0). Retries -EINPROGRESS
+    after wake so consecutive suspends on elogind always re-arm the inhibitor.
+  - Added src/desktop_lock.{h,c}: non-blocking double-forked helper that drops
+    privileges to the active session user's uid/gid, verifies SO_PEERCRED on
+    /run/user/<uid>/tam-pane/*.sock, and sends "lock\n" so tam-pane launches
+    tam-hide and confirms CONFIRM_LOCK.
+  - Extended src/controller.{h,c} and src/tam-hided.c with --idle-lock SECONDS,
+    --input-dir PATH, --no-sleep-lock, and deadline-driven poll() replacing the
+    unconditional 500 ms timer. An OPEN seat never idle- or sleep-locks.
+  - Updated systemd/tam-hided.service, openrc/tam-hided, and
+    runit/tam-hided/run to pass --idle-lock 300.
+  - Added tests/test_idle_watch.c and 6 new VM checks in tests/vm.lua (25
+    checks total per rootstock): open-seat idle + idle CPU measurement, console
+    idle lock, console sleep lock, desktop Stay Awake + idle lock, locked
+    display blank/wake and DRM unplug/replug with no teardown/page-flip loop,
+    and desktop sleep lock (ignoring stay-awake).
+  - Bumped VERSION to 0.4.0 and updated ROADMAP.md, plans/P02-workstation.md,
+    arch/seat-control.md, and work/WHATNOW.
+
+CHECKED
+
+  - make clean && make all test (USE_SYSTEMD=1): pass (including test_idle_watch).
+  - make clean && make USE_SYSTEMD=0 all test: pass.
+  - make all test-headless: pass (2 outputs, blanking, fail-closed SIGTERM, --ready-fd).
+  - make test-vm on all four rootstocks (25/25 checks each):
+      Alpine (OpenRC + elogind):  25/25 pass (4.2s idle: 0 ticks, 0 wakeups)
+      Arch   (systemd + logind):  25/25 pass (4.2s idle: 0 ticks, 5 wakeups)
+      Gentoo (OpenRC + elogind):  25/25 pass (4.2s idle: 0 ticks, 0 wakeups)
+      Void   (runit + elogind):   25/25 pass (4.2s idle: 0 ticks, 5 wakeups)
+  - No live host changes made; rollout/undo scripts written and checked with sh -n.

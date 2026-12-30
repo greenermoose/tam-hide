@@ -90,7 +90,25 @@ login's own `tam-hide` reports a lock, `tam-hided` treats it as a desktop. It
 does so until the login ends, or until the desktop has ended and its VT shows
 text.
 
-### 5. Failure recovery
+### 5. Idle and sleep locking
+
+- **Idle locking (`--idle-lock SECONDS`, 300s in init services):** `tam-hided`
+  watches `/dev/input/event*` (with `/dev/input` inotify hotplug) using a
+  post-activity cooldown so active input causes minimal wakeups and idle uses
+  deadline-driven `poll()` (0 idle CPU ticks). An `OPEN` seat never idle-locks.
+  If the active user's `~/.local/state/tamlinux/stay-awake` exists, idle
+  locking is deferred. Console sessions switch atomically to `lock_vt`; active
+  graphical sessions (`tam-pane`) are locked via a privilege-dropped IPC
+  `lock` request so `tam-hide` covers all displays and sends `CONFIRM_LOCK`.
+- **Sleep locking (`PrepareForSleep`):** `tam-hided` holds a `delay` sleep
+  inhibitor on `org.freedesktop.login1` (`sd-bus`, supporting both
+  `systemd-logind` and `elogind`). On `PrepareForSleep(true)`, an `OPEN` or
+  already-locked seat releases the inhibitor immediately; an active console
+  locks to `lock_vt`; an active desktop triggers `tam-pane` lock (ignoring
+  `stay-awake`) and waits up to 3.5 s for `CONFIRM_LOCK`, failing closed to
+  `lock_vt` on timeout before releasing the inhibitor.
+
+### 6. Failure recovery
 
 - **Locker client crash:** Compositor holds the VT fail-closed (T4a); the
   controller detects client exit and either restarts the lock client or

@@ -11,7 +11,7 @@ description_reload="Read the passcode store again"
 
 supervisor=supervise-daemon
 command=/usr/local/bin/tam-hided
-command_args="--lock-vt 7 --socket /run/tam-hide/control.sock
+command_args="--lock-vt 7 --idle-lock 300 --socket /run/tam-hide/control.sock
 	--auth-socket /run/tam-hide/auth.sock
 	--store /var/lib/tam-hide/passcodes.db"
 respawn_delay=1

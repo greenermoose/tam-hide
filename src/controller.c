@@ -1057,3 +1057,59 @@ void controller_cleanup(struct seat_controller *c, bool release_vt_lock) {
 		c->vt_locked = false;
 	}
 }
+
+const struct seat_session *controller_active_session(const struct seat_controller *c) {
+	if (!c || c->state != SEAT_STATE_ACTIVE_USER || c->active_vt == c->lock_vt)
+		return NULL;
+	for (size_t i = 0; i < TAM_HIDE_MAX_SESSIONS; i++) {
+		if (c->sessions[i].active && c->sessions[i].vt_nr == c->active_vt)
+			return &c->sessions[i];
+	}
+	return NULL;
+}
+
+bool controller_active_needs_desktop_lock(const struct seat_controller *c,
+										  uid_t *out_uid, int *out_vt) {
+	const struct seat_session *s = controller_active_session(c);
+	if (!s)
+		return false;
+	bool is_graphics = (s->kind == SESSION_KIND_GRAPHICAL);
+	if (!is_graphics && c->vt.is_text && c->vt.is_text(c->vt.ctx, s->vt_nr) == 0)
+		is_graphics = true;
+	if (!is_graphics)
+		return false;
+	if (s->kind == SESSION_KIND_GRAPHICAL && s->lock_confirmed)
+		return false;
+	if (out_uid)
+		*out_uid = s->uid;
+	if (out_vt)
+		*out_vt = s->vt_nr;
+	return true;
+}
+
+bool controller_active_is_locked_desktop(const struct seat_controller *c) {
+	const struct seat_session *s = controller_active_session(c);
+	return s && s->kind == SESSION_KIND_GRAPHICAL && s->lock_confirmed;
+}
+
+int controller_lock_seat_now(struct seat_controller *c, const char *reason,
+							 bool force) {
+	if (!c)
+		return -EINVAL;
+	if (c->state == SEAT_STATE_OPEN)
+		return -ENOENT;
+	if (c->state == SEAT_STATE_LOCKED)
+		return 0;
+	if (!force && active_graphical_unconfirmed(c))
+		return -EAGAIN;
+
+	int rc = vt_atomic_handoff(&c->vt, c->lock_vt, NULL);
+	if (rc < 0)
+		return rc;
+	c->active_vt = c->lock_vt;
+	c->state = SEAT_STATE_LOCKED;
+	if (c->vt.render_banner)
+		(void)c->vt.render_banner(c->vt.ctx, c->lock_vt,
+								  reason ? reason : "locked");
+	return 0;
+}

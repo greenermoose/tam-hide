@@ -170,6 +170,27 @@ int controller_dispatch_auth(struct seat_controller *c,
 /* Close sockets, wipe secrets, and optionally release VT_LOCKSWITCH. */
 void controller_cleanup(struct seat_controller *c, bool release_vt_lock);
 
+/* Return the active session on c->active_vt when SEAT_STATE_ACTIVE_USER, else NULL. */
+const struct seat_session *controller_active_session(const struct seat_controller *c);
+
+/*
+ * True if the active session is graphical (including a desktop started from a
+ * text login whose VT is currently in KD_GRAPHICS) and has not yet confirmed a
+ * compositor lock. Sets *out_uid and *out_vt when non-NULL.
+ */
+bool controller_active_needs_desktop_lock(const struct seat_controller *c,
+										  uid_t *out_uid, int *out_vt);
+
+/* True if the active session is a graphical desktop whose locker has confirmed. */
+bool controller_active_is_locked_desktop(const struct seat_controller *c);
+
+/*
+ * Lock the seat to lock_vt now. Always refuses when SEAT_STATE_OPEN (-ENOENT).
+ * When force is false, refuses an unconfirmed graphical session (-EAGAIN).
+ */
+int controller_lock_seat_now(struct seat_controller *c, const char *reason,
+							 bool force);
+
 const char *seat_state_name(enum seat_state st);
 const char *session_kind_name(enum session_kind kind);
 

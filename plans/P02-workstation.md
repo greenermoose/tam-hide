@@ -1,10 +1,10 @@
 # P2: Workstation readiness and `tam-pane` DRM/KMS integration
 
-- **Status:** in progress at `0.3.10`. P2a (`0.3.0`), P2b (`0.3.1`, KVM
-  verification) and P2d (`0.3.9`, locking without systemd) are done. P2c, the live workstation rollout, awaits Fred and
-  belongs to Tamlinux 0.9. Versions `0.3.2`–`0.3.8` went to other fixes, so P2c
-  takes the next free patch number.
-- **Versions:** `0.3.0` to `0.3.x`
+- **Status:** in progress at `0.4.0`. P2a (`0.3.0`), P2b (`0.3.1`, KVM
+  verification), P2d (`0.3.9`, locking without systemd), `0.3.10` (open until
+  login), and `0.4.0` (idle and sleep locking) are done. P2c, the live
+  workstation rollout, awaits Fred and belongs to Tamlinux 0.9.
+- **Versions:** `0.3.0` to `0.4.x`
 
 ## Goal
 
@@ -67,6 +67,19 @@ installation.
 5. **`0.3.10` (done in W16): Open until someone logs in**
    - Fred's choice for B3, 2026-12-26. The limits are in
      [seat-control.md](../arch/seat-control.md).
+
+6. **`0.4.0` (done in W18): Idle and sleep locking**
+   - Event-driven seat input idle watch (`src/idle_watch.{h,c}`, `--idle-lock`,
+     300s default in init service files), leaving an `OPEN` seat unlocked and
+     respecting `~/.local/state/tamlinux/stay-awake` (`tam-toggle-idle`).
+   - System bus `PrepareForSleep` delay inhibitor (`src/sleep_watch.{h,c}` via
+     `sd-bus` on systemd-logind and elogind, `--no-sleep-lock` opt-out,
+     `-ENOTSUP` stub under `USE_SYSTEMD=0`).
+   - Privilege-dropping `tam-pane` IPC lock dispatch (`src/desktop_lock.{h,c}`)
+     with bounded sleep confirmation wait and fail-closed fallback to `lock_vt`.
+   - Deadline-driven `poll()` loop in `tam-hided` (0 CPU ticks over 4.2s idle).
+   - `make test-vm` (25 checks) passes on Alpine, Arch, Gentoo and Void,
+     including display blank/wake and DRM unplug/replug while locked.
 
 ## Acceptance
 

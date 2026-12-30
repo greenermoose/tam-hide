@@ -7,9 +7,10 @@ tp.on("startup", function()
             "sleep 0.2; done" }
 end)
 
--- For "tam-pane msg lock", which starts a new locker after one has died.
-tp.config{ locker = "/usr/local/bin/tam-hide" }
+-- For "tam-pane msg lock", which starts a new locker after one has died
+-- (and which tam-hided uses for idle/sleep desktop locking).
+tp.config{ locker = "/usr/local/bin/tam-hide-lock" }
 
 tp.bind("Meta+l", function()
-    tp.lock{ "/usr/local/bin/tam-hide", "--blank-after", "0" }
+    tp.lock{ "/usr/local/bin/tam-hide-lock" }
 end)

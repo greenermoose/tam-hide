@@ -8,7 +8,7 @@
 exec 2>&1
 install -d -m 0755 -o root -g root /run/tam-hide || exit 1
 install -d -m 0700 -o root -g root /var/lib/tam-hide || exit 1
-exec /usr/local/bin/tam-hided --lock-vt 7 \
+exec /usr/local/bin/tam-hided --lock-vt 7 --idle-lock 300 \
 	--socket /run/tam-hide/control.sock \
 	--auth-socket /run/tam-hide/auth.sock \
 	--store /var/lib/tam-hide/passcodes.db

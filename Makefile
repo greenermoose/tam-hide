@@ -116,7 +116,7 @@ SRC_CFLAGS = $(CFLAGS) -Isrc -I$(PROTO_DIR) $(WL_CFLAGS) $(ARGON2_CFLAGS) $(SYST
 PROTO_OBJS := $(PROTO_SRCS:$(PROTO_DIR)/%.c=$(OBJ)/%.o)
 LOCK_CORE_OBJS := $(LOCK_CORE_SRCS:src/%.c=$(OBJ)/%.o) $(PROTO_OBJS)
 HIDE_OBJS := $(OBJ)/tam-hide.o $(OBJ)/auth_pam.o $(LOCK_CORE_OBJS)
-HIDED_OBJS := $(addprefix $(OBJ)/,tam-hided.o controller.o vt.o passcode_store.o session_sync.o vt_prompt.o)
+HIDED_OBJS := $(addprefix $(OBJ)/,tam-hided.o controller.o vt.o passcode_store.o session_sync.o vt_prompt.o idle_watch.o sleep_watch.o desktop_lock.o)
 HIDECTL_OBJS := $(addprefix $(OBJ)/,tam-hidectl.o passcode_store.o)
 
 $(OBJ)/%.o: src/%.c Makefile | $(PROTO_HDRS)
@@ -157,7 +157,8 @@ $(BUILD)/test_lock_state: $(OBJ)/tests/test_lock_state.o $(OBJ)/lock_state.o
 $(BUILD)/test_power_policy: $(OBJ)/tests/test_power_policy.o $(OBJ)/power_policy.o
 $(BUILD)/test_auth: $(OBJ)/tests/test_auth.o $(OBJ)/auth.o
 $(BUILD)/test_vt_prompt: $(addprefix $(OBJ)/,tests/test_vt_prompt.o vt_prompt.o controller.o vt.o passcode_store.o)
-$(addprefix $(BUILD)/,test_passcode_store test_controller test_lock_state test_power_policy test_auth test_vt_prompt): $(LIBTAM_ARCHIVE)
+$(BUILD)/test_idle_watch: $(OBJ)/tests/test_idle_watch.o $(OBJ)/idle_watch.o
+$(addprefix $(BUILD)/,test_passcode_store test_controller test_lock_state test_power_policy test_auth test_vt_prompt test_idle_watch): $(LIBTAM_ARCHIVE)
 	$(CC) $(CFLAGS) -o $@ $(filter %.o,$^) $(LDFLAGS) $(ARGON2_LIBS) -lutil
 
 $(BUILD)/test_wayland_lock: $(OBJ)/tests/test_wayland_lock.o $(LOCK_CORE_OBJS) $(LIBTAM_ARCHIVE) $(LIBTAM_KEYMAP_ARCHIVE)
@@ -167,8 +168,8 @@ test:
 	+@$(RUN_SESSION) "tam-hide: test" $(MAKE) --no-print-directory _test
 
 _test:
-	+@$(RUN_STAGE) "Build unit tests" $(MAKE) $(PAR) --no-print-directory $(BUILD)/test_passcode_store $(BUILD)/test_controller $(BUILD)/test_vt_prompt $(BUILD)/test_lock_state $(BUILD)/test_power_policy $(BUILD)/test_auth $(BUILD)/test_wayland_lock
-	@$(RUN_EACH) "Unit tests" $(addprefix ./$(BUILD)/,test_passcode_store test_controller test_vt_prompt test_lock_state test_power_policy test_auth)
+	+@$(RUN_STAGE) "Build unit tests" $(MAKE) $(PAR) --no-print-directory $(BUILD)/test_passcode_store $(BUILD)/test_controller $(BUILD)/test_vt_prompt $(BUILD)/test_lock_state $(BUILD)/test_power_policy $(BUILD)/test_auth $(BUILD)/test_idle_watch $(BUILD)/test_wayland_lock
+	@$(RUN_EACH) "Unit tests" $(addprefix ./$(BUILD)/,test_passcode_store test_controller test_vt_prompt test_lock_state test_power_policy test_auth test_idle_watch)
 
 test-headless:
 	+@$(RUN_SESSION) "tam-hide: test-headless" $(MAKE) --no-print-directory _test-headless

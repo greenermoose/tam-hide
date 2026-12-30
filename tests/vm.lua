@@ -183,6 +183,11 @@ local function build_payload(at_boot)
     sh("install -m 755 '" .. DIR .. "/src/tam-hide/build/tam-hide' '" .. DIR ..
         "/src/tam-hide/build/tam-hided' '" .. DIR ..
         "/src/tam-hide/build/tam-hidectl' '" .. tree .. "/usr/local/bin/'")
+    write(tree .. "/usr/local/bin/tam-hide-lock",
+        "#!/bin/sh\n" ..
+        "blank=$(cat /run/tam-hide-blank 2>/dev/null || echo 0)\n" ..
+        "exec /usr/local/bin/tam-hide --blank-after \"$blank\"\n")
+    sh("chmod 755 '" .. tree .. "/usr/local/bin/tam-hide-lock'")
     sh("cc -O1 -static -o '" .. tree .. "/usr/local/bin/as' tests/vm/as.c")
     sh("mkdir -p '" .. tree .. "/etc' '" .. tree .. "/srv'")
     sh("cp tests/vm/desktop.lua '" .. tree .. "/srv/desktop.lua'")
@@ -195,6 +200,23 @@ local function build_payload(at_boot)
     else
         sh("install -Dm755 runit/tam-hided/run '" .. tree ..
             "/etc/sv/tam-hided/run'")
+    end
+    if at_boot == "idle" then
+        for _, p in ipairs({
+            tree .. "/etc/systemd/system/tam-hided.service",
+            tree .. "/etc/init.d/tam-hided",
+            tree .. "/etc/sv/tam-hided/run",
+        }) do
+            os.execute("test -f '" .. p .. "' && sed -i 's/--idle-lock 300/--idle-lock 3/' '" .. p .. "'")
+        end
+        -- Exercise real PrepareForSleep + delay inhibitor without hanging QEMU in S3.
+        if INIT[STOCK] == "systemd" then
+            write(tree .. "/etc/systemd/system/systemd-suspend.service",
+                "[Unit]\nDescription=VM test suspend\n[Service]\nType=oneshot\nExecStart=/bin/true\n")
+        else
+            write(tree .. "/etc/elogind/sleep.conf.d/vm-test.conf",
+                "[Sleep]\nAllowSuspend=yes\nSuspendState=freeze\n")
+        end
     end
     -- Log a user in by name. /srv/type-USER says what the login manager is
     -- told about the session.
@@ -791,6 +813,118 @@ local function check_boot()
     ok("the last logout opens the seat for the next login")
 end
 
+-- Idle locking, sleep locking, display unplug/wake while locked, and idle CPU.
+local function check_idle_sleep_displays()
+    wait_for("the service", "tam-hidectl status")
+    wait_for("the login manager", "[ -d /run/systemd/sessions ]")
+    expect("an open seat at boot", OPEN)
+
+    -- 1. Open seat must stay open past the 3s idle-lock timeout, with ~0 CPU.
+    local stats1 = run("p=$(pgrep -x tam-hided); " ..
+        "awk '{print $14+$15}' /proc/$p/stat; " ..
+        "awk '/^voluntary_ctxt_switches:/{print $2}' /proc/$p/status")
+    run("sleep 4.2")
+    local stats2 = run("p=$(pgrep -x tam-hided); " ..
+        "awk '{print $14+$15}' /proc/$p/stat; " ..
+        "awk '/^voluntary_ctxt_switches:/{print $2}' /proc/$p/status")
+    expect("open seat to stay open past idle timeout", OPEN)
+    local t1, c1 = stats1:match("(%d+)%s+(%d+)")
+    local t2, c2 = stats2:match("(%d+)%s+(%d+)")
+    local dt = (tonumber(t2) or 0) - (tonumber(t1) or 0)
+    local dc = (tonumber(c2) or 0) - (tonumber(c1) or 0)
+    assert(dt <= 2, "tam-hided used too much idle CPU: " .. dt .. " ticks")
+    assert(dc <= 8, "tam-hided woke too often while idle: " .. dc .. " switches")
+    ok(("open seat stays open on idle (4.2s idle: %d ticks, %d wakeups)"):format(dt, dc))
+
+    -- 2. Console idle lock: carol logs in on VT 2, idle locks to VT 7.
+    key("ctrl-alt-f2")
+    wait_for("VT 2", on_vt(2))
+    run("touch /run/go-carol")
+    wait_for("carol's login", status_is("ACTIVE_USER", 2))
+    wait_for("console idle lock to VT 7", status_is("LOCKED", 7))
+    type_text(PASSCODE.carol .. "\n")
+    wait_for("carol's console after idle unlock", status_is("ACTIVE_USER", 2))
+    ok("console session locks on idle and unlocks")
+
+    -- Helper: trigger real PrepareForSleep on both systemd and elogind.
+    if INIT[STOCK] ~= "systemd" then
+        expect("fake /sys/power/state for elogind VM test",
+            "printf 'freeze mem\\n' > /tmp/fake-power-state && " ..
+            "mount --bind /tmp/fake-power-state /sys/power/state")
+    end
+    local function trigger_suspend()
+        if INIT[STOCK] == "systemd" then
+            run("systemctl suspend --no-block >/dev/null 2>&1 || true")
+        else
+            run("loginctl suspend >/dev/null 2>&1 || true")
+        end
+    end
+
+    -- 3. Sleep lock on console (with stay-awake so idle cannot mask it).
+    run("install -d -o 1002 -g 1002 /home/carol/.local/state/tamlinux && " ..
+        "touch /home/carol/.local/state/tamlinux/stay-awake && " ..
+        "chown 1002:1002 /home/carol/.local/state/tamlinux/stay-awake")
+    trigger_suspend()
+    wait_for("console sleep lock to VT 7", status_is("LOCKED", 7))
+    type_text(PASSCODE.carol .. "\n")
+    wait_for("carol's console after wake unlock", status_is("ACTIVE_USER", 2))
+    type_text("exit\n")
+    wait_for("seat to open after carol logs out", OPEN)
+    ok("console session locks before sleep and stays locked after wake")
+
+    -- 4. Desktop Stay Awake suppresses idle lock; removing it locks desktop.
+    run("install -d -o 1001 -g 1001 /home/alice/.local/state/tamlinux && " ..
+        "touch /home/alice/.local/state/tamlinux/stay-awake && " ..
+        "chown 1001:1001 /home/alice/.local/state/tamlinux/stay-awake")
+    run("echo 2 > /run/tam-hide-blank")
+    key("ctrl-alt-f1")
+    wait_for("VT 1", on_vt(1))
+    run("touch /run/go-alice")
+    wait_for("alice's login", status_is("ACTIVE_USER", 1))
+    wait_for_look("alice's desktop", "idle-desktop", desktop)
+    wait_for("tam-pane", UNLOCKED)
+    run("sleep 4.2")
+    expect("stay-awake to prevent desktop idle lock", UNLOCKED)
+    run("rm -f /home/alice/.local/state/tamlinux/stay-awake")
+    wait_for("desktop idle lock", LOCKED)
+    wait_for_look("desktop idle cover", "idle-locked", covered)
+    ok("desktop respects stay-awake and locks on idle without it")
+
+    -- 5. Display blank/wake and unplug/replug while locked (Fault B check).
+    wait_for_look("locked display to blank after 2s", "idle-blanked", blank)
+    key("shift")
+    wait_for_look("locked display to wake on key", "idle-woken", covered)
+    expect("desktop still locked after wake", LOCKED)
+
+    local conn = run("ls /sys/class/drm/card*-Virtual-*/status 2>/dev/null | head -n 1")
+    assert(conn ~= "", "no DRM Virtual connector found")
+    expect("DRM unplug while locked", "echo off > '" .. conn .. "'")
+    run("sleep 1")
+    expect("desktop still locked while unplugged", LOCKED)
+    expect("DRM replug while locked", "echo on > '" .. conn .. "'")
+    wait_for_look("cover restored after display replug", "replugged", covered)
+    expect("desktop still locked after replug", LOCKED)
+    local loops = run("grep -ciE 'page-flip|teardown|disabling output' /tmp/tam-pane.log || true")
+    assert(tonumber(loops) == 0, "unexpected output error in tam-pane.log: " .. loops)
+    key("shift")
+    type_text(PASSCODE.alice .. "\n")
+    wait_for("desktop unlock after hotplug", UNLOCKED)
+    wait_for_look("desktop after hotplug unlock", "replug-unlocked", desktop)
+    ok("locked display blank/wake and unplug/replug stay locked with no loop")
+
+    -- 6. Sleep lock on desktop (even with stay-awake on).
+    run("touch /home/alice/.local/state/tamlinux/stay-awake && " ..
+        "chown 1001:1001 /home/alice/.local/state/tamlinux/stay-awake")
+    run("echo 0 > /run/tam-hide-blank")
+    trigger_suspend()
+    wait_for("desktop sleep lock", LOCKED)
+    wait_for_look("desktop sleep cover", "sleep-locked", covered)
+    key("shift")
+    type_text(PASSCODE.alice .. "\n")
+    wait_for("desktop unlock after sleep wake", UNLOCKED)
+    ok("desktop locks before sleep (ignoring stay-awake) and unlocks after wake")
+end
+
 if ACTION == "prepare" then
     prepare()
     return
@@ -826,6 +960,7 @@ end
 
 session("service started later", false, check_alone, check_seat)
 session("service started at boot", true, check_boot)
+session("idle, sleep and displays", "idle", check_idle_sleep_displays)
 if failed then
     os.exit(1)
 end

@@ -3,9 +3,18 @@ WHATNOW
 What tam-hide is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-27, with W17
+Updated: 2026-12-29, with W18
 
 STATE
+
+  0.4.0 on dev (W18): idle locking (--idle-lock, 300s default in systemd,
+  OpenRC and runit service files) and sleep locking (org.freedesktop.login1
+  PrepareForSleep delay inhibitor on systemd-logind and elogind) for both
+  console and desktop sessions. Leaves an OPEN seat unlocked and respects
+  stay-awake on idle (always locks before sleep). Deadline-driven poll loop
+  uses 0 CPU ticks over 4.2s idle. "make test-vm" (25 checks, including locked
+  display blank/wake and DRM unplug/replug) passes on Alpine, Arch, Gentoo and
+  Void. Not installed anywhere.
 
   0.3.11 on dev (W17): each source file is compiled once, and a new version
   number reaches the programs. Behavior is unchanged. Not installed.
@@ -59,12 +68,11 @@ STATE
 
 NEXT
 
-  1. Tamlinux 0.9 slice NB26: lock when idle and before sleep. The seat must
-     not lock while it is OPEN.
+  1. Phase P2c (NB29): Live workstation rollout once Fred reviews and runs
+     ~/lock-on.sh (undo: ~/lock-off.sh) with explicit approval and a recorded
+     Snapper rollback point.
   2. tam-idol 1.12.0 asks for keys/keybindings.md, because tam-hidectl reads
      keys. idol-check fails until it exists.
-  3. Phase P2c (next free `0.3.x`): Live workstation rollout once Fred selects a target
-     host and authorizes installation with a recorded Snapper rollback point.
 
 WAITING FOR FRED
 

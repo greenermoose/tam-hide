@@ -4,8 +4,8 @@
 controller (`tam-hide`, `tam-hided`, `tam-hidectl`), written in C17 on
 top of `libtam`.
 
-- **Current version:** `0.3.11` (branch `dev`)
-- **Progress:** Phase PH01 complete (`0.0.0`–`0.2.2` VM-verified); Phase PH02a (`0.3.0`) workstation readiness and Phase PH02b (`0.3.1` disposable KVM `tam-pane` DRM/KMS verification) done on `dev`; locking verified on Alpine, Arch, Gentoo and Void (`0.3.9`); Phase PH02c (Fred-authorized live workstation rollout) next, planned for Tamlinux 0.9
+- **Current version:** `0.4.0` (branch `dev`)
+- **Progress:** Phase PH01 complete (`0.0.0`–`0.2.2` VM-verified); Phase PH02a (`0.3.0`) workstation readiness, Phase PH02b (`0.3.1` disposable KVM `tam-pane` DRM/KMS verification), non-systemd locking (`0.3.9`–`0.3.10`), and idle + sleep locking (`0.4.0`) done on `dev`; Phase PH02c (Fred-authorized live workstation rollout) next, planned for Tamlinux 0.9
 - **Versioning:** Semantic versioning; minor marks a locking capability
   tier, patch fixes defects or hardens protocols and IPC.
 
@@ -14,7 +14,7 @@ top of `libtam`.
 | Phase | Versions | Goal | Plan | Status |
 | --- | --- | --- | --- | --- |
 | **PH01** | 0.0.0–0.2.2 | Wayland `ext-session-lock-v1` locker, output blanking/wake, Argon2id whole-seat controller, and KVM VM verification | [P01-lock.md](plans/P01-lock.md) | Done (VM-verified) |
-| **PH02** | 0.3.0–0.3.x | Workstation readiness (`sd-login` sync, `tty7` prompt, store reload, auto-discovery) and `tam-pane` DRM/KMS integration | [P02-workstation.md](plans/P02-workstation.md) | In progress (`0.3.10`; rollout awaits Fred) |
+| **PH02** | 0.3.0–0.4.x | Workstation readiness (`sd-login` sync, `tty7` prompt, store reload, auto-discovery), idle/sleep locking, and `tam-pane` DRM/KMS integration | [P02-workstation.md](plans/P02-workstation.md) | In progress (`0.4.0`; rollout awaits Fred) |
 
 ## Phases and milestones
 
@@ -44,7 +44,9 @@ top of `libtam`.
 | **0.3.8** | Test the request deadline and lock state without pauses | Done (2026-12-25) |
 | **0.3.9** | Locking without systemd: OpenRC and runit services, `make test-vm` on four rootstocks, and the lockouts it found (B2, B4, B5, B6) | Done (2026-12-26) |
 | **0.3.10** | The seat stays open until someone logs in (B3), and changes of the login manager's folder are not missed (B2) | Done (2026-12-26) |
-| **0.3.x** | Phase P2c: Fred-authorized live workstation rollout with recorded rollback point | Planned (awaits Fred) |
+| **0.3.11** | Compile each source file once | Done (2026-12-27) |
+| **0.4.0** | Idle and sleep locking (`--idle-lock`, `PrepareForSleep` delay inhibitor, desktop lock dispatch, zero-spin poll loop) verified on Alpine, Arch, Gentoo and Void with display unplug/wake checks | Done (2026-12-29) |
+| **0.4.x** | Phase P2c: Fred-authorized live workstation rollout with recorded rollback point | Planned (awaits Fred) |
 
 ## How a milestone is done
 
