@@ -1,4 +1,4 @@
-#!/usr/bin/env lua
+#!/usr/bin/env lua5.5
 -- make-timer.lua: Track Make stage progress and script execution time.
 --
 -- Usage:

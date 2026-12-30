@@ -1,4 +1,4 @@
-LUA ?= lua
+LUA ?= lua5.5
 TIMING ?= 1
 export TIMING
 
