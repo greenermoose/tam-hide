@@ -2,6 +2,7 @@
 #include "auth.h"
 #include "auth_controller.h"
 #include "power_policy.h"
+#include "tui_lock.h"
 #include "vt.h"
 #include "wl_lock.h"
 
@@ -32,12 +33,15 @@ static void on_signal(int sig) {
 
 static void usage(const char *prog) {
 	fprintf(stderr,
-			"Usage: %s [--blank-after SECONDS] [--ready-fd FD]\n"
+			"Usage: %s --tui\n"
+			"       %s [--blank-after SECONDS] [--ready-fd FD]\n"
 			"          [--auth-socket PATH] [--session-vt N] [--pam-only]\n"
 			"          [-v | --version] [-h | --help]\n"
 			"\n"
 			"tam-hide %s — Wayland ext-session-lock-v1 locker for tam-pane.\n"
 			"Launch via tam-pane's tp.lock{\"tam-hide\"} (WAYLAND_SOCKET).\n"
+			"With --tui, the cover as text in this terminal, for tam-balm. It ends\n"
+			"with status 0 only once your login password was typed.\n"
 			"\n"
 			"Options:\n"
 			"  --blank-after SECONDS  Blank displays after SECONDS of idle while\n"
@@ -55,7 +59,7 @@ static void usage(const char *prog) {
 			"                         tam-hided's auth socket is available.\n"
 			"  -v, --version          Print version and exit.\n"
 			"  -h, --help             Show this help and exit.\n",
-			prog, TAM_HIDE_VERSION, TAM_HIDE_DEFAULT_BLANK_SEC,
+			prog, prog, TAM_HIDE_VERSION, TAM_HIDE_DEFAULT_BLANK_SEC,
 			TAM_HIDE_DEFAULT_AUTH_SOCKET);
 }
 
@@ -84,6 +88,7 @@ int main(int argc, char **argv) {
 	const char *auth_socket = NULL;
 	int session_vt = 0;
 	bool pam_only = false;
+	bool tui = false;
 
 	for (int i = 1; i < argc; i++) {
 		if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--version") == 0) {
@@ -121,12 +126,29 @@ int main(int argc, char **argv) {
 			}
 			continue;
 		}
+		if (strcmp(argv[i], "--tui") == 0) {
+			tui = true;
+			continue;
+		}
 		if (strcmp(argv[i], "--pam-only") == 0) {
 			pam_only = true;
 			continue;
 		}
 		usage(argv[0]);
 		return 2;
+	}
+
+	if (tui) {
+		if (auth_socket || session_vt != 0 || ready_fd >= 0) {
+			fprintf(stderr, "tam-hide: --tui goes with no other option\n");
+			return 2;
+		}
+		if (!auth_pam_service()) {
+			fprintf(stderr, "tam-hide: no PAM service could check a password\n");
+			return 1;
+		}
+		(void)prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
+		return tui_lock_run(STDIN_FILENO, STDOUT_FILENO, auth_pam_verify, NULL);
 	}
 
 	if (!auth_socket && !pam_only &&
@@ -138,6 +160,11 @@ int main(int argc, char **argv) {
 				(void)parse_int_range(vtnr, TAM_VT_MIN, TAM_VT_MAX,
 									  &session_vt);
 		}
+	}
+
+	if (!auth_socket && !auth_pam_service()) {
+		fprintf(stderr, "tam-hide: no PAM service could check a password\n");
+		return 1;
 	}
 
 	/* Block ptrace and core dumps to protect password memory. */

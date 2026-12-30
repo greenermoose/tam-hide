@@ -59,6 +59,11 @@ LIBTAM_CFLAGS := $(shell $(PKG_CONFIG) --cflags libtam)
 LIBTAM_LIBS := $(shell $(PKG_CONFIG) --libs libtam)
 LIBTAM_ARCHIVE := $(wildcard $(shell $(PKG_CONFIG) --variable=libdir libtam)/libtam.a)
 LIBTAM_KEYMAP_ARCHIVE := $(wildcard $(shell $(PKG_CONFIG) --variable=libdir libtam)/libtam-keymap.a)
+# The text cover is drawn with libtam-tui.
+LIBTAM_TUI := $(shell $(PKG_CONFIG) --variable=archives libtam-tui 2>/dev/null)
+ifeq ($(LIBTAM_TUI),)
+$(error tam-hide needs libtam-tui; install libtam 0.62.0 or later)
+endif
 CFLAGS += $(LIBTAM_CFLAGS)
 LDFLAGS += $(LIBTAM_LIBS)
 
@@ -115,7 +120,7 @@ OBJ := $(BUILD)/obj
 SRC_CFLAGS = $(CFLAGS) -Isrc -I$(PROTO_DIR) $(WL_CFLAGS) $(ARGON2_CFLAGS) $(SYSTEMD_CFLAGS) -MMD -MP
 PROTO_OBJS := $(PROTO_SRCS:$(PROTO_DIR)/%.c=$(OBJ)/%.o)
 LOCK_CORE_OBJS := $(LOCK_CORE_SRCS:src/%.c=$(OBJ)/%.o) $(PROTO_OBJS)
-HIDE_OBJS := $(OBJ)/tam-hide.o $(OBJ)/auth_pam.o $(LOCK_CORE_OBJS)
+HIDE_OBJS := $(OBJ)/tam-hide.o $(OBJ)/auth_pam.o $(OBJ)/tui_lock.o $(LOCK_CORE_OBJS)
 HIDED_OBJS := $(addprefix $(OBJ)/,tam-hided.o controller.o vt.o passcode_store.o session_sync.o vt_prompt.o idle_watch.o sleep_watch.o desktop_lock.o)
 HIDECTL_OBJS := $(addprefix $(OBJ)/,tam-hidectl.o passcode_store.o)
 
@@ -142,8 +147,8 @@ $(addprefix $(OBJ)/,tam-hide.o tam-hided.o vt.o vt_prompt.o): VERSION
 
 -include $(wildcard $(OBJ)/*.d $(OBJ)/tests/*.d)
 
-$(BUILD)/tam-hide: $(HIDE_OBJS) $(LIBTAM_ARCHIVE) $(LIBTAM_KEYMAP_ARCHIVE)
-	$(CC) $(CFLAGS) -o $@ $(HIDE_OBJS) $(LDFLAGS) $(LIBTAM_KEYMAP_ARCHIVE) $(WL_LIBS) $(PAM_LIBS)
+$(BUILD)/tam-hide: $(HIDE_OBJS) $(LIBTAM_TUI)
+	$(CC) $(CFLAGS) -o $@ $(HIDE_OBJS) $(LIBTAM_TUI) $(WL_LIBS) $(PAM_LIBS)
 
 $(BUILD)/tam-hided: $(HIDED_OBJS) $(LIBTAM_ARCHIVE)
 	$(CC) $(CFLAGS) -o $@ $(HIDED_OBJS) $(LDFLAGS) $(ARGON2_LIBS) $(SYSTEMD_LIBS)
@@ -161,6 +166,9 @@ $(BUILD)/test_idle_watch: $(OBJ)/tests/test_idle_watch.o $(OBJ)/idle_watch.o
 $(addprefix $(BUILD)/,test_passcode_store test_controller test_lock_state test_power_policy test_auth test_vt_prompt test_idle_watch): $(LIBTAM_ARCHIVE)
 	$(CC) $(CFLAGS) -o $@ $(filter %.o,$^) $(LDFLAGS) $(ARGON2_LIBS) -lutil
 
+$(BUILD)/test_tui_lock: $(addprefix $(OBJ)/,tests/test_tui_lock.o tui_lock.o lock_state.o auth.o) $(LIBTAM_TUI)
+	$(CC) $(CFLAGS) -o $@ $^ -lutil
+
 $(BUILD)/test_wayland_lock: $(OBJ)/tests/test_wayland_lock.o $(LOCK_CORE_OBJS) $(LIBTAM_ARCHIVE) $(LIBTAM_KEYMAP_ARCHIVE)
 	$(CC) $(CFLAGS) -o $@ $(filter %.o,$^) $(LDFLAGS) $(LIBTAM_KEYMAP_ARCHIVE) $(WL_LIBS)
 
@@ -168,8 +176,8 @@ test:
 	+@$(RUN_SESSION) "tam-hide: test" $(MAKE) --no-print-directory _test
 
 _test:
-	+@$(RUN_STAGE) "Build unit tests" $(MAKE) $(PAR) --no-print-directory $(BUILD)/test_passcode_store $(BUILD)/test_controller $(BUILD)/test_vt_prompt $(BUILD)/test_lock_state $(BUILD)/test_power_policy $(BUILD)/test_auth $(BUILD)/test_idle_watch $(BUILD)/test_wayland_lock
-	@$(RUN_EACH) "Unit tests" $(addprefix ./$(BUILD)/,test_passcode_store test_controller test_vt_prompt test_lock_state test_power_policy test_auth test_idle_watch)
+	+@$(RUN_STAGE) "Build unit tests" $(MAKE) $(PAR) --no-print-directory $(BUILD)/test_passcode_store $(BUILD)/test_controller $(BUILD)/test_vt_prompt $(BUILD)/test_lock_state $(BUILD)/test_power_policy $(BUILD)/test_auth $(BUILD)/test_idle_watch $(BUILD)/test_tui_lock $(BUILD)/test_wayland_lock
+	@$(RUN_EACH) "Unit tests" $(addprefix ./$(BUILD)/,test_passcode_store test_controller test_vt_prompt test_lock_state test_power_policy test_auth test_idle_watch test_tui_lock)
 
 test-headless:
 	+@$(RUN_SESSION) "tam-hide: test-headless" $(MAKE) --no-print-directory _test-headless

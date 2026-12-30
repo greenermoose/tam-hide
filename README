@@ -34,6 +34,11 @@ a virtual machine of each with "make test-vm". The seat service has files for
 systemd, OpenRC and runit. Nothing installs them. The seat stays open until
 someone logs in, and opens again when the last person logs out.
 
+Version 0.5.0 also draws the cover as text: "tam-hide --tui" covers the
+terminal it runs in and ends with status 0 once your login password was typed.
+tam-balm uses it. tam-hided is not needed for either, and Tamlinux does not
+use it.
+
 Follows the tam-idol 1.8.1 standard.
 
 WHERE THINGS ARE

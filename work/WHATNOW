@@ -3,9 +3,15 @@ WHATNOW
 What tam-hide is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-29, with W18
+Updated: 2026-12-30, with W19
 
 STATE
+
+  0.5.0 on dev (W19): "tam-hide --tui" is the cover as text, for tam-balm.
+  It uses the same password check and PAM as the desktop's. Fred dropped
+  tam-hided on 2026-12-30: the plain cover is all he needs, and being locked
+  out by mistake worries him more than someone at the keyboard. Do not
+  extend or install it. Not installed.
 
   0.4.0 on dev (W18): idle locking (--idle-lock, 300s default in systemd,
   OpenRC and runit service files) and sleep locking (org.freedesktop.login1

@@ -1,0 +1,37 @@
+W19 THE COVER AS TEXT (0.5.0)
+
+Date: 2026-12-30
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+Commits: this one
+
+GUIDANCE
+
+  Fred wants tam-hide to cover both the graphical desktop and tam-balm, with
+  the login password, and no tam-hided.
+
+DONE
+
+  - tam-hide --tui (src/tui_lock.c) covers the terminal it runs in. Status 0
+    means the right password was typed; anything else means nobody unlocked
+    it. Taking the alternate screen is the sign that it is ready.
+  - Neither cover starts when no PAM service could check a password, because
+    nothing could then uncover the screen.
+  - The PAM service is the first that exists of tam-hide, system-auth,
+    base-auth and login. Before, Alpine was asked for system-auth, which it
+    lacks, and answered through PAM's "other".
+
+CHECKED
+
+  - make test, with a new test of the text cover in a pseudo-terminal.
+  - In a virtual machine of Alpine, Arch, Gentoo and Void, on tty1: a wrong
+    password leaves it covered, the right one opens it.
+
+FAILED
+
+  - I first took Alpine's missing system-auth for a lockout. It was not: the
+    old check accepts the right password there too.
+
+HANDOFF
+
+  - Needs libtam-tui, from libtam 0.62.0.

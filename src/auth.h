@@ -67,4 +67,8 @@ void auth_cancel(struct auth_job *job);
 /* Phase 1 PAM backend: authenticates the calling user via PAM. */
 enum auth_outcome auth_pam_verify(const char *password, size_t len, void *ctx);
 
+/* The PAM service that will check it, or NULL: then no password would do, and
+ * nothing may be covered. */
+const char *auth_pam_service(void);
+
 #endif

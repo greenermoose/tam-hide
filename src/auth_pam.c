@@ -3,6 +3,7 @@
 
 #include <pwd.h>
 #include <security/pam_appl.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -58,10 +59,23 @@ static int pam_conv_cb(int num_msg, const struct pam_message **msg,
 	return PAM_SUCCESS;
 }
 
-static const char *select_pam_service(void) {
-	if (access("/etc/pam.d/tam-hide", R_OK) == 0)
-		return "tam-hide";
-	return "system-auth";
+/* Ours if there is one, else the rootstock's: Arch, Gentoo and Void have
+ * system-auth, Alpine has base-auth, and all have login. For a service that
+ * does not exist PAM uses "other", which a rootstock may set to refuse. */
+const char *auth_pam_service(void) {
+	static const char *const services[] = {
+		"tam-hide", "system-auth", "base-auth", "login",
+	};
+	static const char *const folders[] = {"/etc/pam.d", "/usr/lib/pam.d"};
+	for (size_t i = 0; i < sizeof(services) / sizeof(services[0]); i++) {
+		for (size_t k = 0; k < sizeof(folders) / sizeof(folders[0]); k++) {
+			char path[64];
+			snprintf(path, sizeof(path), "%s/%s", folders[k], services[i]);
+			if (access(path, R_OK) == 0)
+				return services[i];
+		}
+	}
+	return NULL;
 }
 
 enum auth_outcome auth_pam_verify(const char *password, size_t len, void *ctx) {
@@ -71,6 +85,10 @@ enum auth_outcome auth_pam_verify(const char *password, size_t len, void *ctx) {
 
 	struct passwd *pw = getpwuid(getuid());
 	if (!pw || !pw->pw_name || !*pw->pw_name)
+		return AUTH_ERROR;
+
+	const char *service = auth_pam_service();
+	if (!service)
 		return AUTH_ERROR;
 
 	struct pam_conv_ctx pctx = {
@@ -83,7 +101,7 @@ enum auth_outcome auth_pam_verify(const char *password, size_t len, void *ctx) {
 	};
 
 	pam_handle_t *pamh = NULL;
-	int rc = pam_start(select_pam_service(), pw->pw_name, &conv, &pamh);
+	int rc = pam_start(service, pw->pw_name, &conv, &pamh);
 	if (rc != PAM_SUCCESS || !pamh)
 		return AUTH_ERROR;
 
