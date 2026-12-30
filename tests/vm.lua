@@ -166,7 +166,7 @@ local function build_programs()
         "--chdir /tmp sh -ec 'mkdir -p /tmp/home; " ..
         "lua=$(command -v lua5.5 || command -v lua); " ..
         "make -j4 -C libtam LUA=$lua MAKE_TIMER= PREFIX=/tmp/home/.local " ..
-        "install-core install-keymap; " ..
+        "install-core install-keymap install-tui; " ..
         "make -j4 -C tam-hide LUA=$lua MAKE_TIMER= all test' > '" .. log .. "' 2>&1")
     if not built then
         error("the build failed:\n" .. capture("tail -n 30 '" .. log .. "'"))
