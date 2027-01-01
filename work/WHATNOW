@@ -7,6 +7,8 @@ Updated: 2026-12-30, with W19
 
 STATE
 
+  0.5.1 on dev (W20): Ctrl+G shows the keys on the lock cover, drawn or text.
+
   0.5.0 on dev (W19): "tam-hide --tui" is the cover as text, for tam-balm.
   It uses the same password check and PAM as the desktop's. Fred dropped
   tam-hided on 2026-12-30: the plain cover is all he needs, and being locked

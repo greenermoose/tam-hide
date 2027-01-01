@@ -499,6 +499,13 @@ static void kb_key(void *data, struct wl_keyboard *kb, uint32_t serial,
 	bool alt = (mods & TAM_KEYMAP_MOD_MOD1) != 0;
 	bool logo = (mods & TAM_KEYMAP_MOD_MOD4) != 0;
 
+	if ((ctrl && (sym == 'g' || sym == 'G')) ||
+		(ctx->state.guide && sym == TAM_KEYSYM_Escape)) {
+		ctx->state.guide = !ctx->state.guide;
+		render_all_outputs(ctx);
+		return;
+	}
+
 	if (sym == TAM_KEYSYM_Escape || (ctrl && (sym == 'u' || sym == 'U'))) {
 		if (lock_state_clear(&ctx->state, now_ms))
 			render_all_outputs(ctx);

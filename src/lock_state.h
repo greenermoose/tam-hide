@@ -37,12 +37,22 @@ struct lock_state {
 	int64_t state_until_ms;
 	int last_reported_sec;
 	bool mlocked;
+	bool guide; /* Ctrl+G: the keys are shown on the cover */
 
 	/* Post-authentication multi-account/session picker state (wiped on exit/cancel/blank). */
 	struct lock_pick_item pick_items[TAM_HIDE_MAX_PICK_ITEMS];
 	size_t pick_count;
 	size_t pick_selected;
 	char pick_token[TAM_HIDE_PICK_TOKEN_MAX];
+};
+
+/* The cover's Guide. It is drawn by the lock itself: no file is read and no
+ * program started. Plain g is part of a password, so only Ctrl+G opens it. */
+#define LOCK_GUIDE_COUNT 3
+static const char *const lock_guide_lines[LOCK_GUIDE_COUNT] = {
+	"Type your login password, then press Enter.",
+	"Backspace erases one character. Escape or Ctrl+U erases all.",
+	"Ctrl+G or Escape closes this guide.",
 };
 
 /* Initialize state and best-effort mlock the password buffer. */

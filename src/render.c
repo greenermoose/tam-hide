@@ -229,6 +229,24 @@ void lock_render_frame(uint32_t *pixels, uint32_t logical_w, uint32_t logical_h,
 		g_object_unref(layout);
 	}
 
+	if (st->guide) {
+		PangoLayout *layout = pango_cairo_create_layout(cr);
+		PangoFontDescription *desc =
+			pango_font_description_from_string("Sans 12");
+		pango_layout_set_font_description(layout, desc);
+		cairo_set_source_rgb(cr, 0.65, 0.70, 0.76);
+		for (int i = 0; i < LOCK_GUIDE_COUNT; i++) {
+			pango_layout_set_text(layout, lock_guide_lines[i], -1);
+			int tw = 0, th = 0;
+			pango_layout_get_pixel_size(layout, &tw, &th);
+			cairo_move_to(cr, cx - (double)tw / 2.0,
+						  pill_y + pill_h + 56.0 + (double)i * (th + 6));
+			pango_cairo_show_layout(cr, layout);
+		}
+		pango_font_description_free(desc);
+		g_object_unref(layout);
+	}
+
 	cairo_destroy(cr);
 	cairo_surface_flush(surf);
 	cairo_surface_destroy(surf);

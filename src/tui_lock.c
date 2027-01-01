@@ -60,6 +60,8 @@ static void draw(struct tui_lock *l) {
 	centered(l->ui, s, top + 4, status[0] ? status
 			 : "Type your login password and press Enter",
 			 bad ? TAM_TUI_ROLE_ERROR : TAM_TUI_ROLE_DIM);
+	for (int i = 0; st->guide && i < LOCK_GUIDE_COUNT; i++)
+		centered(l->ui, s, top + 6 + i, lock_guide_lines[i], TAM_TUI_ROLE_DIM);
 	(void)tam_tui_frame_end(l->ui);
 }
 
@@ -81,8 +83,17 @@ static bool on_key(struct tui_lock *l, const tam_key_event_t *ev) {
 	case TAM_KEY_BACKSPACE:
 		return lock_state_backspace(&l->state, now);
 	case TAM_KEY_ESC:
+		if (l->state.guide) {
+			l->state.guide = false;
+			return true;
+		}
 		return lock_state_clear(&l->state, now);
 	case TAM_KEY_CHAR: {
+		if ((ev->mods & TAM_MOD_CTRL) != 0 &&
+			(ev->codepoint == 'g' || ev->codepoint == 'G')) {
+			l->state.guide = !l->state.guide;
+			return true;
+		}
 		if ((ev->mods & TAM_MOD_CTRL) != 0)
 			return (ev->codepoint == 'u' || ev->codepoint == 'U') &&
 				lock_state_clear(&l->state, now);

@@ -1,0 +1,21 @@
+W20 SHARED GUIDE, NB40 (0.5.1)
+
+Date: 2027-01-01
+AI harness: Claude Code 2.1.358
+AI model: claude-sonnet-5-6
+
+GUIDANCE
+
+  Fred: "pressing g or Ctrl + G or Meta + G should open a guide to using
+  that program, including key bindings and short cuts."
+  Fred: "codex attempted to add guides to all Tamlinux programs but ran
+  out of tokens. Review its session, take over all its work claims, and
+  finish the project."
+
+DONE
+
+  Ctrl+G shows the keys on the lock cover, drawn or text.
+
+HANDOFF
+
+  Fred's trial. Nothing installed.
