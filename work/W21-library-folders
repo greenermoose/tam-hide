@@ -1,0 +1,29 @@
+W21 USE THE LIBRARY FOLDERS GIVEN (0.5.2)
+
+Date: 2027-01-01
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+Commits: this one
+
+GUIDANCE
+
+  Fred: "This makes me concerned that we do not have a standardized way of
+  putting programs in ~/.local/ so I can use them while developing
+  Tamlinux."
+  Fred: "Yes, fix the six Makefiles and add the permanent check"
+
+DONE
+
+  - The Makefile put ~/.local ahead of every other folder, so a build
+    against a staged libtam silently used the installed one. A named
+    LIBTAM_PREFIX now comes first, then PKG_CONFIG_PATH, then ~/.local.
+  - A LIBTAM_PREFIX without libtam stops the build.
+
+CHECKED
+
+  - make test against staged libraries, and tools/check-prefixes.lua in the
+    tamlinux repository.
+
+HANDOFF
+
+  - Not installed. Nothing changes in the program.

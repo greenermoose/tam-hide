@@ -3,9 +3,13 @@ WHATNOW
 What tam-hide is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-30, with W19
+Updated: 2027-01-01, with W21
 
 STATE
+
+  0.5.2 on dev (W21): the build uses the libtam in
+  LIBTAM_PREFIX when you name it, then PKG_CONFIG_PATH, then ~/.local.
+  Before, ~/.local always won. The program is unchanged.
 
   0.5.1 on dev (W20): Ctrl+G shows the keys on the lock cover, drawn or text.
 
